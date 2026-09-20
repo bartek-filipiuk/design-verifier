@@ -1,0 +1,8 @@
+{
+  "maxPages": 4,
+  "include": ["/pricing", "/contact"],
+  "exclude": ["/admin", "/account"],
+  "ignoreSelectors": [".intentional-carousel"],
+  "disabledRules": ["touch-target-comfort"],
+  "alignmentTolerance": 4
+}

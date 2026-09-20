@@ -1,0 +1,29 @@
+name: Bug report
+description: Report a setup problem, false positive or missed layout issue.
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Expected and observed behavior
+      description: For layout findings, explain which edges or spacing should match and whether differences are intentional.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Minimal reproduction
+      description: Include a small HTML/CSS fixture, command, effective config and exit code. Remove private data and credentials.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Tool version or commit, Node version, OS and Chromium version if available.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Relevant evidence
+      description: Finding IDs, redacted measurements or screenshots. Avoid attaching unreviewed production snapshots.

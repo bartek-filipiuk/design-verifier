@@ -1,0 +1,20 @@
+name: Feature request
+description: Suggest a check, report improvement or workflow.
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem should this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Concrete example
+      description: A layout example and, if relevant, a similar intentional design that should not be flagged.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior and tradeoffs

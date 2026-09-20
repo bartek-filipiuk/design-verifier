@@ -1,0 +1,10 @@
+{
+  "maxPages": 3,
+  "concurrency": 2,
+  "viewports": [
+    { "name": "desktop", "width": 1440, "height": 1000 },
+    { "name": "mobile", "width": 390, "height": 844 }
+  ],
+  "axe": false,
+  "sitemap": false
+}

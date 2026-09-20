@@ -1,0 +1,75 @@
+import type { ElementData, Config } from './types.js';
+
+// Runs inside the page. Keep dependencies self-contained for Playwright serialization.
+export function collectDOM(options: Pick<Config, 'maxElements' | 'ignoreSelectors'>) {
+  const round = (n: number) => Math.round(n * 10) / 10;
+  const box = (r: DOMRect) => ({ x: round(r.x + scrollX), y: round(r.y + scrollY), width: round(r.width), height: round(r.height) });
+  const selectorCache = new WeakMap<Element, string>();
+  const selector = (el: Element): string => {
+    const cached = selectorCache.get(el); if (cached) return cached;
+    if (el.id && document.querySelectorAll(`#${CSS.escape(el.id)}`).length === 1) { const value = `#${CSS.escape(el.id)}`; selectorCache.set(el, value); return value; }
+    const tag = el.tagName.toLowerCase();
+    if (!el.parentElement || tag === 'body' || tag === 'html') return tag;
+    const same = [...el.parentElement.children].filter(e => e.tagName === el.tagName);
+    const value = `${selector(el.parentElement)} > ${tag}${same.length > 1 ? `:nth-of-type(${same.indexOf(el) + 1})` : ''}`;
+    selectorCache.set(el, value); return value;
+  };
+  const styleCache = new WeakMap<Element, CSSStyleDeclaration>();
+  const css = (el: Element) => { let s = styleCache.get(el); if (!s) { s = getComputedStyle(el); styleCache.set(el, s); } return s; };
+  const props = ['display', 'position', 'overflowX', 'overflowY', 'textOverflow', 'whiteSpace', 'fontSize', 'fontFamily', 'fontWeight', 'lineHeight', 'letterSpacing', 'textAlign', 'direction', 'color', 'backgroundColor', 'borderRadius', 'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'marginTop', 'marginRight', 'marginBottom', 'marginLeft', 'gap', 'rowGap', 'columnGap', 'alignItems', 'justifyContent', 'flexDirection', 'flexWrap', 'transform', 'width', 'minWidth', 'maxWidth', 'boxSizing'];
+  const elements: ElementData[] = [];
+  let visible = 0;
+  const all = [...document.body.querySelectorAll('*')];
+  for (const el of all) {
+    if (!(el instanceof HTMLElement) || /^(SCRIPT|STYLE|NOSCRIPT|BR|HR|META|LINK)$/.test(el.tagName)) continue;
+    if (options.ignoreSelectors.some(s => el.closest(s))) continue;
+    const r = el.getBoundingClientRect(), s = css(el);
+    if (r.width < 1 || r.height < 1 || s.visibility === 'hidden' || s.display === 'none' || !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
+    // Exclude focus-only skip links and intentionally off-canvas content.
+    if (r.bottom < -10 || r.right < 0) continue;
+    visible++;
+    if (elements.length >= options.maxElements) continue;
+    const p = el.parentElement ?? document.body;
+    let scrollContainer = false, positioned = s.position === 'absolute' || s.position === 'fixed';
+    for (let ancestor = el.parentElement; ancestor && ancestor !== document.documentElement; ancestor = ancestor.parentElement) {
+      const as = css(ancestor);
+      if (['auto', 'scroll', 'hidden', 'clip'].includes(as.overflowX) && ancestor.scrollWidth > ancestor.clientWidth + 2) scrollContainer = true;
+      if (['absolute', 'fixed'].includes(as.position)) positioned = true;
+    }
+    const rects: ElementData['textRects'] = [];
+    for (const node of el.childNodes) if (node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) {
+      const range = document.createRange(); range.selectNodeContents(node);
+      for (const tr of range.getClientRects()) if (tr.width > 0 && tr.height > 0 && rects.length < 12) rects.push(box(tr));
+    }
+    const interactive = el.matches('a[href],button,summary,input:not([type=hidden]),select,textarea,[role=button],[role=link],[role=tab],[role=checkbox],[role=switch]') && !el.matches(':disabled,[aria-disabled=true]');
+    let targetBox = box(r);
+    if (el instanceof HTMLInputElement && ['checkbox', 'radio'].includes(el.type)) {
+      for (const label of el.labels ?? []) {
+        const lr = label.getBoundingClientRect();
+        if (lr.width >= targetBox.width && lr.height >= targetBox.height && label.checkVisibility()) targetBox = box(lr);
+      }
+    }
+    const tag = el.tagName.toLowerCase();
+    const classes = [...el.classList].sort().join(' ');
+    elements.push({
+      selector: selector(el), tag, classes, parent: selector(p),
+      family: `${tag}.${classes}`, text: (el.innerText ?? el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 160),
+      box: box(r), parentBox: box(p.getBoundingClientRect()),
+      region: el.closest('header,footer,nav,aside,main,[role=main],[role=navigation]')?.tagName.toLowerCase() ?? 'body',
+      role: el.getAttribute('role') ?? '', styles: Object.fromEntries(props.map(key => [key, String(s[key as keyof CSSStyleDeclaration] ?? '')])),
+      interactive, targetBox, inputType: el instanceof HTMLInputElement ? el.type : undefined, inline: s.display === 'inline',
+      clippedX: el.scrollWidth > el.clientWidth + 3 && ['hidden', 'clip'].includes(s.overflowX) && s.textOverflow !== 'ellipsis',
+      clippedY: el.scrollHeight > el.clientHeight + 3 && ['hidden', 'clip'].includes(s.overflowY) && s.getPropertyValue('-webkit-line-clamp') === 'none',
+      scrollContainer, positioned, textRects: rects,
+      brokenImage: el instanceof HTMLImageElement && el.complete && el.naturalWidth === 0 && !!el.currentSrc,
+      imageLoaded: el instanceof HTMLImageElement && el.complete && el.naturalWidth > 0,
+    });
+  }
+  const perf = performance.getEntriesByType('resource') as PerformanceResourceTiming[];
+  return {
+    elements, totalElements: visible, truncated: visible > options.maxElements,
+    documentWidth: document.documentElement.scrollWidth, documentHeight: Math.max(document.documentElement.scrollHeight, document.body.scrollHeight),
+    links: [...document.querySelectorAll<HTMLAnchorElement>('a[href]')].map(a => a.href),
+    resources: perf.length, transferBytes: perf.reduce((sum, r) => sum + r.transferSize, 0),
+  };
+}

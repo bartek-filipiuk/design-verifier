@@ -1,0 +1,40 @@
+{
+  "name": "design-verifier",
+  "version": "0.4.0",
+  "private": true,
+  "description": "Local, evidence-based design consistency auditor for production websites",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bartek-filipiuk/design-verifier.git"
+  },
+  "homepage": "https://github.com/bartek-filipiuk/design-verifier#readme",
+  "bugs": "https://github.com/bartek-filipiuk/design-verifier/issues",
+  "type": "module",
+  "bin": {
+    "design-verifier": "dist/cli.js"
+  },
+  "scripts": {
+    "scan": "npm run build --silent && node dist/cli.js",
+    "guides": "npm run build --silent && node dist/guides-cli.js",
+    "report": "npm run build --silent && node dist/bundle-cli.js",
+    "demo": "npm run build --silent && node scripts/demo.mjs",
+    "docs:assets": "node scripts/docs-assets.mjs",
+    "audit:lokelo": "npm run scan -- https://lokelo.pl --config design-verifier.example.json",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc",
+    "test": "npm run build --silent && tsx --test tests/*.test.ts",
+    "browsers": "playwright install chromium"
+  },
+  "engines": {
+    "node": ">=20.19"
+  },
+  "dependencies": {
+    "axe-core": "^4.13.0",
+    "playwright": "^1.63.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.2",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

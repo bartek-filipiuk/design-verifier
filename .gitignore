@@ -1,0 +1,12 @@
+node_modules/
+dist/
+reports/
+.tmp/
+*.tsbuildinfo
+.idea-to-mvp/
+HANDOFF.md
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store

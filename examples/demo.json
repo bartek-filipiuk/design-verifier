@@ -1,0 +1,7 @@
+{
+  "maxPages": 2,
+  "concurrency": 2,
+  "include": ["/join"],
+  "sitemap": false,
+  "settleMs": 100
+}

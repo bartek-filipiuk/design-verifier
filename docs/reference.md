@@ -1,0 +1,191 @@
+# Technical reference
+
+[Documentation index](README.md) · [CLI workflows](usage.md) · [Report guide](reports.md)
+
+All commands below run from the repository root.
+
+Fast local design-consistency auditing for public websites. Provide a URL; the CLI discovers representative pages, measures rendered layout at multiple widths and writes an evidence-based implementation brief. No API key or hosted AI service is required.
+
+## Start
+
+Requires Node.js 20.19+ and npm. Tested locally on Node 20.19.5 / Linux.
+
+```bash
+npm ci
+npm run browsers
+npm run scan -- https://lokelo.pl
+```
+
+If Chromium reports missing system libraries on a fresh Linux machine, install its platform dependencies with `npx playwright install --with-deps chromium` (may require administrator access).
+
+The command prints paths to `REPORT.html` and `AGENT-REPORT.md`. Default runs use timestamped directories. Open the HTML directly in a browser; give both files to the implementation agent together with access to the audited website's source repository.
+
+```bash
+# Bounded custom scan
+npm run scan -- https://example.com --pages 8 --concurrency 2
+
+# Pin representative routes / adjust thresholds / ignore intentional variants
+npm run scan -- https://example.com --config design-verifier.example.json
+
+# Repeated use without recompiling
+npm run build
+node dist/cli.js https://example.com --output reports/my-new-audit
+
+# Optional CI priority gate
+node dist/cli.js https://example.com --fail-on P1
+```
+
+Output directories must be new: an existing directory is refused to prevent mixing evidence from separate runs. No special environment variables are required. The tool is local; deployment is unnecessary. No server listens on a port during normal use.
+
+## What is checked
+
+| Rule | Evidence / intent | Confidence |
+| --- | --- | --- |
+| `horizontal-overflow` | Document width exceeds viewport; candidate outer containers are listed | High |
+| `clipped-text` | Text exceeds hidden/clip bounds without ellipsis or line clamp | Review |
+| `broken-image` | Completed image has zero intrinsic width | High |
+| `repeated-style-drift` | Dominant sibling padding, font size, radius or gap differs from a minority | Review |
+| `repeated-row-alignment` | Repeated row items have inconsistent top edges | Review |
+| `spacing-rhythm` | Repeated vertical siblings have an outlier gap | Review |
+| `section-edge-alignment` | Main sections deviate from the repeated content edge | Review |
+| `control-text-centering` | Explicitly centered, icon-free button label is offset | Review |
+| `control-label-alignment` | Centered toolbar hit areas have uneven single-line label midpoints | Review |
+| `text-overlap` | Direct sibling text rectangles intersect | Review |
+| `shared-panel-width` | Related surfaces in one column have different widths, even across separate containers/classes | Review |
+| `shared-panel-axis` | Equivalent-width surfaces shift away from the repeated horizontal center | Review |
+| `shared-panel-content-inset` | Aligned panel edges conceal different left padding/border insets | Review / P3 |
+| `control-height-consistency` | Comparable input/select/button controls in one centered row have unequal heights | Review |
+| `form-field-width` | Stacked inputs/selects in equivalent form wrappers end at different right edges | Review |
+| `cross-page-style-drift` | Equivalent shared navigation labels/styles differ across pages | Review |
+| `touch-target-comfort` | Standalone controls are smaller than configured comfort size | Review / P3 |
+| `a11y-*` | Selected axe checks: contrast, target minimum, names, labels, alt text, headings, main landmark | High |
+
+There is no arbitrary “design quality” score and no assumption that every gap must be a multiple of 8px. The report inventories existing typography, colors, radii and spacing. Repeated patterns provide a baseline; medium-confidence findings must be visually checked before implementation. A 44px comfort target is **not** treated as a WCAG AA failure. axe separately evaluates WCAG minimum-target rules and exceptions.
+
+The scanner does not know your source files, so it provides actual DOM selectors, viewport dimensions, measured values, document-coordinate bounding boxes, screenshots, recommendations and acceptance criteria. HTML, `AGENT-REPORT.md` and JSON retain all evidence occurrences. The shorter legacy `REPORT.md` shows up to 16 evidence records per group.
+
+## Standalone report
+
+Every new scan produces a **single offline HTML file** containing all screenshots, SVG alignment lines, a hypothetical 12-column reference, and review notes. Select a page and viewport, switch overlays, inspect at actual size, filter priorities, and jump from a measurement to its screenshot. The agent Markdown is also downloadable from the HTML. No server, original artifact folder, CDN or internet connection is needed.
+
+Generate the same pair from an older saved scan without revisiting the website:
+
+```bash
+npm run report -- reports/older-run
+# Optional reference settings; use --columns 0 to omit the column reference:
+npm run report -- reports/my-run --columns 12 --gutter 24
+```
+
+Existing `REPORT.html` or `AGENT-REPORT.md` files are refused to preserve exports. Each JPEG is embedded once; SVG vector templates reuse the selected image at display time. Notes include every occurrence, selectors, actual/expected values, confidence, recommendations and acceptance criteria. `AGENT-REPORT.md` links to captures inside the companion HTML; raw DOM JSON is optional for that handoff. Capture warnings and failed pages remain visible. A hypothetical grid is not proof of Bootstrap usage or an automatic defect.
+
+## Shared layout relationships
+
+The panel rules compare **visible surfaces rather than class names**. A welcome panel, an information card and a composer can belong to the same visual column even when they are in different DOM wrappers. Evidence lists width, left edge, right edge, horizontal center, inner content edge and CSS max-width. The report also lists matching sampled widths: e.g. a desktop/tablet mismatch that disappears on mobile is one finding with mobile reference evidence, not three unrelated tickets.
+
+Automatic grouping is conservative: at least three rounded/bordered, padded panels, a shared ancestor below the document body, substantial horizontal overlap, similar widths (minimum/maximum ratio >=0.72) and a repeated reference value. Candidate groups are limited to 24 surfaces, with a bounded search over the 32 most recent groups. Side-by-side columns, nested surfaces, aside/navigation/footer panels, positioned/transformed elements and ordinary prose blocks are excluded. The majority width is not automatically the correct width; the implementation agent must choose the intended layout. Transparent containers, pairs of only two panels and different DOM structures across breakpoints may be missed.
+
+## Visual alignment guides
+
+Export measured guide lines over the **saved screenshots**, without another production visit:
+
+```bash
+npm run guides -- reports/my-run
+# Also draw a hypothetical 12-column grid with 24px gutters:
+npm run guides -- reports/my-other-run --columns 12 --gutter 24
+```
+
+This separate export command writes `GUIDES.md`, `guides/*.svg` and `guides/index.json`. Open the SVG files directly in a browser; the screenshots are embedded, so no server/network is required. The `guides/` directory must not already exist. Choose column options on the first export for that run. New scans include overlays inside `REPORT.html`; this command exports individual SVG files as well.
+
+- Green: repeated outer edges.
+- Blue dashed: repeated horizontal centers (vertical axis lines).
+- Purple dotted: repeated content-box edges after padding/borders.
+- Red rectangles: evidence for existing layout review findings, clipped to measured scroll bounds. Baseline peers can also appear.
+
+The measured guides use three independent anchors within `alignmentTolerance`, with nested wrappers excluded from duplicate votes. They include transparent semantic sections and major headings, and show at most 18 strongest lines. The guide index records supporting selectors. This is an observed alignment map, not a new automatic off-grid failure rule; existing geometry rules provide the findings. The current exporter draws vertical guides, not horizontal baseline/row grids.
+
+The optional columns are a **reference**, not a claim that Bootstrap or a 12-column grid was detected. The container is inferred from the widest compared panel, otherwise the main content box, otherwise the viewport. Review this choice before judging alignment. Gutters are explicit; the exporter never labels a page defective solely for disagreeing with a hypothetical grid. The screenshot coordinates remain CSS pixels; a 140px legend is added above the image.
+
+Content-inset checks compare the **content-box left edge**, not actual glyph positions, and skip centered/right-aligned/RTL panels. Icons or nested grids can intentionally move text further inward. Control-height checks skip textareas, icon-only buttons and compact choice inputs; form-width checks compare vertical peers in matching wrapper families. Intentional variants can be excluded using `ignoreSelectors`; individual checks can be disabled by rule ID. All these relationships use the configurable `alignmentTolerance` (default 4px).
+
+## Page discovery
+
+The homepage and the supplied target are always requested; explicit `include` routes are pinned. Selection then favors a mix of listing, detail, location, information and form pages. Sources: up to three same-origin sitemap documents and up to three rendered-page link probes. Linked pages receive a small preference over sitemap-only pages. Remaining candidates and selection rationale are retained in JSON.
+
+Route categories are heuristics, not an understanding of application semantics. Review selection and use `include`/`exclude` for important templates. Query strings and fragments collapse to one route; filtered search states and hash-based routers need a separate state-aware extension. Use the canonical HTTPS origin: redirects to another origin (including a different `www` hostname) are reported as coverage failures.
+
+Known action paths, APIs, external URLs, assets and sensitive query parameters are excluded. No controls are clicked or forms submitted. Normal page JavaScript/resources still run in the browser. Use only sites you intend to audit and remember that ordinary page loads can write their own analytics/session data. The CLI is not a sandbox or an SSRF-protected multi-tenant service; local HTTP targets are intentionally supported for testing.
+
+## Configuration
+
+Start from [design-verifier.example.json](../design-verifier.example.json). Unknown keys and invalid bounds are rejected.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `maxPages` | 6 | Total selected pages, including pinned pages; 1–30 |
+| `concurrency` | 2 | Capture workers; 1–4 |
+| `viewports` | 1440×1000, 768×1024, 390×844 | 1–6 named width profiles |
+| `include` | `[]` | Required same-origin routes/URLs; count must fit maxPages |
+| `exclude` | `[]` | Path-prefix exclusions |
+| `ignoreSelectors` | `[]` | Ignore matched subtrees in layout and axe checks |
+| `disabledRules` | `[]` | Rule IDs from the table, e.g. `touch-target-comfort` |
+| `alignmentTolerance` | 4 | Geometry tolerance in CSS pixels |
+| `minTouchTarget` | 44 | Comfort heuristic, configurable 24–60px |
+| `timeoutMs` | 20000 | Navigation/screenshot timeout; 1000–60000 |
+| `settleMs` | 650 | Wait after initial resource loading and scroll warmup |
+| `maxElements` | 2500 | Maximum visible elements measured per capture |
+| `maxScrollHeight` | 14000 | Scroll-warmup and screenshot height cap |
+| `maxCandidates` | 300 | Discovery candidate cap |
+| `axe` / `sitemap` | `true` | Enable accessibility checks / sitemap discovery |
+
+Example targeted config:
+
+```json
+{
+  "maxPages": 4,
+  "include": ["/firmy", "/dolacz", "/dla-firm"],
+  "ignoreSelectors": [".intentional-carousel"],
+  "disabledRules": ["touch-target-comfort"]
+}
+```
+
+Global defaults still apply for omitted keys. CLI `--pages`, `--concurrency`, `--no-axe` and `--no-sitemap` override the file. `--help` lists options.
+
+## Artifacts and repeatability
+
+```text
+reports/<run>/
+  REPORT.html            Standalone visual report, embedded JPEGs/SVGs/notes
+  AGENT-REPORT.md         Complete implementation report, all occurrences
+  REPORT.md              Shorter Markdown preview, up to 16 records/group
+  report.json            Full findings, inventory, discovery and snapshots
+  run-config.json        Effective target and config
+  screenshots/*.jpg     Actual rendered-page evidence
+  snapshots/*.json      DOM geometry/styles and diagnostics per capture
+```
+
+Findings have deterministic IDs for grouping across runs when the component signature is unchanged. Baselines, measurements and evidence paths are explicit. Node/Chromium version, timestamp, viewport, locale, timezone and rendering preferences are stored. Production content can change between captures; this is a sampled audit, not a pixel regression baseline.
+
+Exit codes: **0** completed, **1** requested priority gate failed, **2** invalid config or fatal runtime error, **3** partial capture or unavailable accessibility scan. Capture failures retain the completed report. Stopping a process may leave only per-page evidence; use a new directory for the next run.
+
+## Performance and limits
+
+One Chromium process, bounded workers, cached contexts per worker/viewport, one batched DOM read and a selected axe rule set. Fonts, CSS and images remain enabled to preserve the design. No unbounded crawl, infinite scrolling, `networkidle` wait or paid vision/model call. Navigation, fonts, loading, axe, scrolling, element count and screenshot size each have limits. Long pages generate explicit truncation warnings. Layout relationship checks reuse the captured DOM and do not require extra page visits, screenshots or AI requests. `analysisDurationMs` records local rule evaluation plus style inventory separately from browsing.
+
+Initial public page states only. No full menu/dialog/hover/focus/error-state testing, text zoom, dark theme, nested scroll traversal, authentication, iframe/shadow-DOM geometry or subjective composition review. Resource counters and observed layout shifts are diagnostics, **not Lighthouse or Core Web Vitals results**. Some captured DOM elements can lie outside the screenshot cap or behind an overlay. Medium-confidence rules can flag intentional variants; inspect the evidence.
+
+## Development and validation
+
+```bash
+npm run typecheck
+npm test
+npm run build
+npm audit --omit=dev
+```
+
+Tests exercise URL filtering, template diversity, thresholds, intentional-layout exclusions, cross-container panel widths/axes/insets, form widths, control heights, matching breakpoint references and report escaping. Local Chromium integration fixtures seed geometry/contrast failures, verify CSP-compatible accessibility analysis and real cross-container measurement, record screenshots, handle a 503 page and check refusal to overwrite output. They do not access production.
+
+Production and tests execute compiled JavaScript: this avoids transform helpers leaking into serialized Playwright browser functions. `tsx` is used only to run TypeScript test files.
+
+Add a rule in `src/rules.ts` or `src/layout-rules.ts`, a browser measurement in `src/collect.ts` when needed, and a fixture demonstrating both a true failure and the closest intentional counterexample. No changes are ever made to the scanned website by the auditing code.
+
+Method references: [Playwright browser contexts](https://playwright.dev/docs/api/class-browser#browser-new-context), [axe-core](https://github.com/dequelabs/axe-core), [WCAG 2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html).

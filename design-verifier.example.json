@@ -1,0 +1,17 @@
+{
+  "maxPages": 6,
+  "concurrency": 2,
+  "viewports": [
+    { "name": "desktop", "width": 1440, "height": 1000 },
+    { "name": "tablet", "width": 768, "height": 1024 },
+    { "name": "mobile", "width": 390, "height": 844 }
+  ],
+  "include": [],
+  "exclude": ["/admin", "/me", "/konto"],
+  "ignoreSelectors": [],
+  "disabledRules": [],
+  "alignmentTolerance": 4,
+  "minTouchTarget": 44,
+  "axe": true,
+  "sitemap": true
+}

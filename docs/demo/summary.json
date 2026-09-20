@@ -1,0 +1,37 @@
+{
+  "generatedFrom": "examples/site (fictional local fixture)",
+  "pages": 2,
+  "captures": 6,
+  "findings": [
+    {
+      "rule": "control-height-consistency",
+      "severity": "P2",
+      "occurrences": 4
+    },
+    {
+      "rule": "form-field-width",
+      "severity": "P2",
+      "occurrences": 9
+    },
+    {
+      "rule": "shared-panel-width",
+      "severity": "P2",
+      "occurrences": 9
+    },
+    {
+      "rule": "shared-panel-content-inset",
+      "severity": "P3",
+      "occurrences": 9
+    },
+    {
+      "rule": "touch-target-comfort",
+      "severity": "P3",
+      "occurrences": 4
+    },
+    {
+      "rule": "touch-target-comfort",
+      "severity": "P3",
+      "occurrences": 4
+    }
+  ]
+}

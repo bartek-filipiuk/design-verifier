@@ -1,0 +1,41 @@
+/* Fictional documentation fixture. Intentional faults are described in examples/README.md. */
+* { box-sizing: border-box; }
+body { margin: 0; color: #26372f; background: #f6f5f0; font: 16px/1.5 Arial, sans-serif; }
+header { padding: 22px max(24px, calc((100% - 960px) / 2)); display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #ccd3ca; gap: 24px; }
+.brand { color: #26372f; font: bold 25px Georgia, serif; text-decoration: none; }
+nav { display: flex; gap: 24px; }
+nav a { color: #335b46; padding: 10px 0; }
+main { max-width: 960px; margin: 0 auto; padding: 44px 24px 56px; }
+h1 { font: 48px/1.05 Georgia, serif; margin: 8px 0 20px; letter-spacing: -1.5px; }
+h2 { font-size: 18px; margin: 0 0 8px; }
+p { margin: 8px 0; }
+.intro { max-width: 680px; margin-bottom: 28px; }
+.caption { color: #4b6154; font-size: 14px; }
+.panels { max-width: 768px; }
+.panel { border: 1px solid #c4cec3; border-radius: 12px; background: white; padding: 24px; margin-bottom: 18px; }
+.welcome, .suggestion { max-width: 688px; }
+.suggestion { padding-left: 32px; }
+.composer { width: 100%; }
+.composer-row { display: flex; gap: 12px; align-items: center; margin-top: 12px; }
+label { display: block; font-weight: 600; margin: 14px 0 8px; }
+input { min-width: 0; height: 48px; padding: 12px; border: 1px solid #78907f; border-radius: 6px; color: inherit; background: white; font: inherit; }
+.composer input { flex: 1; width: 100%; }
+button { min-height: 48px; padding: 12px 20px; background: #2e5942; color: white; border: 0; border-radius: 6px; font: 600 15px Arial, sans-serif; cursor: pointer; }
+.hint { font-size: 14px; color: #4b6154; }
+.join-form { max-width: 688px; background: white; padding: 24px; border: 1px solid #c4cec3; border-radius: 12px; }
+.field input { width: 100%; }
+.field:nth-of-type(3) input { width: calc(100% - 28px); }
+.verify-row { display: flex; align-items: center; gap: 12px; }
+.verify-row input { height: 60px; flex: 1; }
+footer { padding: 24px; text-align: center; font-size: 14px; color: #4b6154; border-top: 1px solid #ccd3ca; }
+a:focus-visible, button:focus-visible, input:focus-visible { outline: 3px solid #b05731; outline-offset: 3px; }
+@media (max-width: 600px) {
+  header { padding: 16px; gap: 12px; }
+  nav { gap: 12px; }
+  main { padding: 32px 16px; }
+  h1 { font-size: 38px; }
+  .panel, .join-form { padding: 20px; }
+  .suggestion { padding-left: 28px; }
+  .composer-row, .verify-row { flex-wrap: wrap; }
+  .verify-row input { width: 100%; flex-basis: 100%; }
+}
