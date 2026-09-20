@@ -1,0 +1,88 @@
+import { visibleEvidenceBox } from './guides.js';
+import type { Box, Config, Finding, Snapshot } from './types.js';
+
+export interface ReviewItem { number: number; selector: string; label: string; measurement: string; box?: Box }
+export interface FindingReview {
+  title: string; observation: string; action: string; check: string; reference: boolean;
+  items: ReviewItem[];
+}
+export interface PreviewGeometry { crop: Box; markers: number[]; clipped: boolean }
+
+// Also serialized into the offline browser client. Keep this function self-contained.
+export function previewGeometry(items: ReviewItem[], width: number, height: number, focus = 0): PreviewGeometry | null {
+  const finite = (b: Box) => [b.x, b.y, b.width, b.height].every(Number.isFinite) && b.width > 0 && b.height > 0;
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return null;
+  const eligible = items.filter(i => i.box && finite(i.box));
+  const anchor = items[focus]?.box;
+  if (!anchor || !finite(anchor) || !eligible.length) return null;
+  // Nearby peers retain context; distant occurrences are selectable separately.
+  const peers = eligible.filter(i => Math.abs(i.box!.y - anchor.y) <= 480)
+    .sort((a, b) => Number(b.number === items[focus]!.number) - Number(a.number === items[focus]!.number) || Math.abs(a.box!.y - anchor.y) - Math.abs(b.box!.y - anchor.y)).slice(0, 6);
+  const left = Math.min(...peers.map(i => i.box!.x)), right = Math.max(...peers.map(i => i.box!.x + i.box!.width));
+  const top = Math.min(...peers.map(i => i.box!.y)), bottom = Math.max(...peers.map(i => i.box!.y + i.box!.height));
+  const cropWidth = Math.min(width, Math.max(280, right - left + 64));
+  const cropHeight = Math.min(height, Math.max(120, Math.min(560, bottom - top + 64)));
+  const x = Math.max(0, Math.min(width - cropWidth, left - (cropWidth - (right - left)) / 2));
+  const y = Math.max(0, Math.min(height - cropHeight, bottom - top + 64 <= 560 ? top - 32 : anchor.y - 32));
+  const markers = peers.filter(i => i.box!.x < x + cropWidth && i.box!.x + i.box!.width > x && i.box!.y < y + cropHeight && i.box!.y + i.box!.height > y).map(i => i.number);
+  return { crop: { x, y, width: cropWidth, height: cropHeight }, markers, clipped: markers.length < eligible.length || peers.some(i => i.box!.y < y || i.box!.y + i.box!.height > y + cropHeight) };
+}
+
+export function buildReview(f: Finding, s: Snapshot, config: Config): FindingReview {
+  const evidence = f.evidence.filter(e => e.snapshot === `snapshots/${s.id}.json`);
+  const elements = new Map(s.elements.map(e => [e.selector, e]));
+  const n = (value: number) => String(Math.round(value * 10) / 10);
+  const numberFrom = (actual: string, key: string) => {
+    const m = actual.match(new RegExp(`${key}=(-?[\\d.]+)`));
+    return m ? Number(m[1]) : undefined;
+  };
+  const kind = f.rule.startsWith('shared-panel') ? 'Panel' : ['form-field-width', 'control-height-consistency'].includes(f.rule) ? 'Control' : 'Element';
+  const reference = evidence.length > 0 && evidence.every(e => e.actual.startsWith('Matching reference'));
+  const items = evidence.map((e, i): ReviewItem => {
+    const element = elements.get(e.selector);
+    const label = element?.text.trim().replace(/\s+/g, ' ').slice(0, 70) || e.selector;
+    let measurement = e.actual;
+    if (f.rule === 'shared-panel-width' || f.rule === 'form-field-width') measurement = e.box ? `${n(e.box.width)} px wide` : e.actual;
+    if (f.rule === 'control-height-consistency') measurement = e.box ? `${n(e.box.height)} px high` : e.actual;
+    if (f.rule === 'shared-panel-axis' && e.box) measurement = `center at x=${n(e.box.x + e.box.width / 2)} px`;
+    const inset = numberFrom(e.actual, 'content-left');
+    if (f.rule === 'shared-panel-content-inset' && inset !== undefined && e.box) measurement = `${n(inset - e.box.x)} px inset from left border`;
+    const labelY = numberFrom(e.actual, 'label center y');
+    if (f.rule === 'control-label-alignment' && labelY !== undefined) measurement = `text center at y=${n(labelY)} px`;
+    const target = e.actual.match(/Clickable box=([\d.]+)×([\d.]+)px/);
+    if (f.rule === 'touch-target-comfort' && target) measurement = `${target[1]} × ${target[2]} px clickable area`;
+    const box = e.box ? visibleEvidenceBox(s, e.selector, f.rule === 'touch-target-comfort' ? element?.targetBox ?? e.box : e.box) : undefined;
+    return { number: i + 1, selector: e.selector, label: `${kind} ${i + 1}: ${label}`, measurement, ...(box ? { box } : {}) };
+  });
+  const spread = (values: (number | undefined)[]) => { const xs = values.filter((v): v is number => v !== undefined && Number.isFinite(v)); return xs.length >= 2 ? n(Math.max(...xs) - Math.min(...xs)) : null; };
+  const widths = spread(evidence.map(e => e.box?.width));
+  const heights = spread(evidence.map(e => e.box?.height));
+  const tolerance = `${config.alignmentTolerance} px`;
+  const copy: Record<string, [string, string, string, string]> = {
+    'shared-panel-width': ['These panels have different widths', `The widest and narrowest panels differ by ${widths ?? 'an unmeasured number of'} px. Their edges do not form one consistent content column.`, 'If these panels should line up, give them one shared container width. Choose the intended width before changing CSS.', `Equivalent panel widths and edges match within ${tolerance}; intentional variants stay intact.`],
+    'shared-panel-axis': ['These panels are shifted sideways', `The panels have similar widths, but their horizontal centers differ by ${spread(evidence.map(e => e.box ? e.box.x + e.box.width / 2 : undefined)) ?? 'unknown'} px.`, 'Check parent margins and side padding. Align the panels to their shared content column.', `Panel centers match within ${tolerance}.`],
+    'shared-panel-content-inset': ['Content starts at different positions inside these panels', `The outer left edges line up, but the inner content edges differ by ${spread(evidence.map(e => numberFrom(e.actual, 'content-left'))) ?? 'unknown'} px. This measures padding and border, not the first letter.`, 'Use consistent left padding for equivalent panel content. Check whether icons or intentional variants explain the difference.', `Equivalent inner content edges match within ${tolerance}.`],
+    'control-height-consistency': ['Controls in the same row have different heights', `The tallest and shortest controls differ by ${heights ?? 'unknown'} px, so their top and bottom edges do not line up.`, 'Use the same height and vertical padding for controls that belong in this row.', `Control heights differ by no more than ${tolerance}, with readable labels.`],
+    'form-field-width': ['One or more form fields end at a different position', `These stacked fields start at the same edge, but their widths differ by up to ${widths ?? 'unknown'} px.`, 'Make equivalent fields fill the same form column. Keep deliberately short fields only where the content calls for them.', `Equivalent field edges match within ${tolerance}.`],
+    'control-label-alignment': ['These button labels are not on the same line', `The controls themselves are centered, but their text centers differ by ${spread(evidence.map(e => numberFrom(e.actual, 'label center y'))) ?? 'unknown'} px.`, 'Center the text vertically inside each control. Check line-height and top/bottom padding without shrinking the clickable area.', `Label centers in this row match within ${tolerance}.`],
+    'touch-target-comfort': ['These controls may be difficult to tap', `The clickable area is smaller than the configured ${config.minTouchTarget} × ${config.minTouchTarget} px comfort target. This is a usability suggestion, not an automatic accessibility failure.`, 'Add clickable padding or a minimum size where space allows. Keep neighboring hit areas separate.', `Controls meet the comfort target, or the intentional exception has been reviewed.`],
+    'horizontal-overflow': ['The page extends beyond the screen', `The document is ${s.documentWidth} px wide in a ${s.viewport.width} px viewport. Content may need sideways scrolling.`, 'Find the container forcing extra width. Allow content to wrap and children to shrink; keep intentional carousels scrollable inside their own area.', 'The document fits the viewport and content remains reachable.'],
+    'clipped-text': ['Some text may be cut off', 'The text extends outside a container that hides overflowing content. Check the crop to confirm that words are missing.', 'Remove an unnecessary fixed height or allow wrapping. Keep deliberate truncation only when full text is accessible.', 'Required text is readable at each affected width and when enlarged.'],
+    'broken-image': ['This image did not load', 'The browser finished loading the image but could not decode visible image content.', 'Check the image URL and response, and provide a deliberate fallback.', 'The image or its accessible fallback is visible.'],
+    'control-text-centering': ['The button text is shifted off center', 'This button requests centered text, but the visible label is horizontally offset inside its content area.', 'Check text indentation, padding and extra generated content. Center the visible label.', `The label center matches the intended center within ${tolerance}.`],
+    'text-overlap': ['These text areas overlap', 'The measured text rectangles intersect. Check whether one label is drawn over another.', 'Give the text enough space or allow it to wrap. Check the layout at the affected width.', 'Both text areas are readable without unintended overlap.'],
+    'repeated-row-alignment': ['Repeated items do not share a top edge', 'Comparable items in a row start at different vertical positions.', 'Check the row alignment and inconsistent top margins or padding.', 'Equivalent items align to the intended row edge.'],
+    'section-edge-alignment': ['A section starts off the shared content edge', 'One section differs from the left edge repeated by nearby sections.', 'Check the shared container, horizontal margin and side padding.', 'Equivalent sections follow the same intended content edge.'],
+    'spacing-rhythm': ['A repeated gap is noticeably different', 'The space between repeated items has an outlier compared with neighboring gaps.', 'Use the intended shared gap, or keep and document a deliberate section break.', 'Equivalent gaps are consistent without removing intentional grouping.'],
+    'repeated-style-drift': ['A repeated component uses a different style', 'Most comparable sibling components share a style value, but a minority differs.', 'Compare the measured property and use a shared style for equivalent components.', 'Equivalent components share the intended style; variants remain deliberate.'],
+    'cross-page-style-drift': ['Shared navigation looks different between pages', 'Equivalent navigation elements use different styles across captured pages.', 'Compare the same navigation element on the other pages, then use one shared component style.', 'Shared navigation remains consistent at matching viewport widths.'],
+  };
+  const [title, detail, action, check] = copy[f.rule] ?? [f.title, f.explanation, f.recommendation, f.acceptance];
+  // Imported/older evidence may not provide a metric; never invent a value.
+  const observation = detail.includes('unknown') || detail.includes('an unmeasured number of') ? f.explanation : detail;
+  return { title: reference ? 'These panels match at this width' : title,
+    observation: reference ? 'This capture is a matching reference. The difference was detected at another viewport; no change is requested here for this finding.' : observation,
+    action: reference ? 'Preserve this layout when fixing the affected widths.' : action,
+    check: reference ? `Keep the existing alignment within ${tolerance}.` : check,
+    reference, items };
+}

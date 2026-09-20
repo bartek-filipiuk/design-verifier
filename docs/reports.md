@@ -18,11 +18,17 @@ The top line shows selected pages, successful/expected captures, finding groups 
 | Scale → Fit width / Actual pixels | See the whole width or inspect native detail by scrolling |
 | Scope → This capture / All captures | Narrow review notes or inspect every finding group |
 | Priority | Filter P1, P2 or P3 |
+| Screenshot focus, inside a note | Select an occurrence; nearby comparison elements appear in the same crop |
+| Open full screenshot | Leave the crop and navigate to its full captured page |
 | Measurements & selectors | Expand DOM selectors, boxes, actual and expected values |
 | Show this evidence | Switch to the measurement's capture and scroll near its position |
 | Download agent report | Save the complete Markdown embedded in the HTML |
 
-![Expanded control-height evidence with selectors and measured values](images/report-evidence.png)
+Each note starts with **What we found**, using concrete measurements for the shown viewport. A screenshot crop marks the compared elements with numbers; the numbered list underneath gives their measured sizes or positions and captured labels. **What to change** suggests the next step, while **Done when** states the check to perform afterward. Expand the technical details for full implementation guidance, selectors and original acceptance criteria.
+
+The crop uses the original saved screenshot; it is not a generated illustration or an after-fix mockup. Nearby peers appear together, up to six at a time. For distant occurrences, change **Screenshot focus**. A visible message explains when evidence lies outside the crop or no visible region was captured. Matching breakpoints use green boxes and explicitly say that no change is requested there for this finding. Red boxes can include comparison peers, so a red outline alone is not a separate defect.
+
+![A note with a numbered control-height screenshot crop and measured values](images/report-evidence.png)
 
 The report also adapts to smaller browser windows:
 

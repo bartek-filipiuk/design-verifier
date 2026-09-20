@@ -50,7 +50,7 @@ export async function audit(target: string, config: Config, output: string, log:
     const analysisStarted = performance.now();
     const findings = analyze(snapshots, config), vocabulary = inventory(snapshots);
     const analysisDurationMs = Math.round((performance.now() - analysisStarted) * 10) / 10;
-    const report: AuditReport = { version: '0.4.0', target, startedAt: new Date(started).toISOString(), durationMs: Date.now() - started, analysisDurationMs, config, environment: { node: process.version, browser: browser.version(), platform: process.platform }, discovery, snapshots, failures, findings, inventory: vocabulary };
+    const report: AuditReport = { version: '0.5.0', target, startedAt: new Date(started).toISOString(), durationMs: Date.now() - started, analysisDurationMs, config, environment: { node: process.version, browser: browser.version(), platform: process.platform }, discovery, snapshots, failures, findings, inventory: vocabulary };
     await writeFile(path.join(output, 'report.json'), JSON.stringify(report, null, 2));
     await writeFile(path.join(output, 'REPORT.md'), renderReport(report));
     await writeBundle(report, output);

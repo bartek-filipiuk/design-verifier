@@ -32,6 +32,7 @@ flowchart LR
 | `src/layout-rules.ts` | Cross-container panels, insets and form/control relationships |
 | `src/guides.ts` | Inferred rails, clipped evidence boxes, optional columns and SVG export |
 | `src/report.ts` | Markdown preview and escaped captured text |
+| `src/review.ts` | Plain-English per-capture notes, numbered evidence and bounded preview crops |
 | `src/bundle.ts` | Complete agent report and self-contained HTML serialization |
 | `src/report-client.ts`, `report-style.ts` | Offline report controls, image selection and presentation |
 | `src/types.ts` | Config, snapshots, findings and evidence contracts |
@@ -54,7 +55,7 @@ Evidence records identify a URL, viewport, DOM selector, document-coordinate box
 
 ## Offline report
 
-`REPORT.html` stores each JPEG once and uses SVG templates for alignment and column views. The client creates only the selected SVG image and revokes its previous blob URL. It filters existing findings; no analysis or remote service is required in the report viewer.
+`REPORT.html` stores each JPEG once and uses SVG templates for alignment and column views. The main viewer creates the selected SVG image and revokes its previous blob URL. Finding previews reuse the same embedded JPEG with a cropped SVG viewBox and numbered boxes; no additional image files or image-processing service are needed. Crop selection examines the current note's evidence and shows at most six nearby markers. It filters existing findings; no remote service is required in the report viewer.
 
 Captured strings are escaped for Markdown, SVG and embedded JSON. Client UI text is assigned using DOM text APIs. The report's content security policy denies network connections and permits embedded images and its inline controls. Full agent Markdown is included in the payload for download.
 

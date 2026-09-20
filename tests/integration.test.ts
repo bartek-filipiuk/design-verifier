@@ -78,6 +78,10 @@ test('real browser captures seeded faults, ignores intentional layouts and saves
       const second = report.snapshots[1]!;
       await page.goto(`${pathToFileURL(standalone).href}#capture=${second.id}`);
       assert.equal(await page.locator('#viewport').inputValue(), second.id);
+      assert.ok(await page.locator('.review-preview svg').count() > 0);
+      assert.match(await page.locator('.finding').first().innerText(), /What we found/);
+      assert.match(await page.locator('.finding').first().innerText(), /What to change/);
+      assert.ok(await page.locator('.preview-measurements li').count() > 0);
       for (const mode of ['alignment', 'original', 'columns']) {
         await page.selectOption('#overlay', mode);
         await page.waitForFunction(() => { const img = document.querySelector<HTMLImageElement>('#shot')!; return img.complete && img.naturalWidth > 0; });
@@ -91,6 +95,12 @@ test('real browser captures seeded faults, ignores intentional layouts and saves
       await page.selectOption('#severity', 'all');
       await page.locator('.finding details summary').first().click();
       await page.getByRole('button', { name: 'Show this evidence' }).first().click();
+      const screenshotSelect = page.locator('.review-preview select').first();
+      if (await screenshotSelect.count()) {
+        const options = await screenshotSelect.locator('option').count();
+        await screenshotSelect.selectOption({ index: options - 1 });
+      }
+      await page.getByRole('button', { name: 'Open full screenshot' }).first().click();
       const downloadPromise = page.waitForEvent('download');
       await page.locator('#download').click();
       const download = await downloadPromise;

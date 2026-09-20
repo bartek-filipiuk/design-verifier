@@ -4,12 +4,14 @@ import { inferRails, referenceBox, renderGuide, gridTracks } from './guides.js';
 import { renderReport, escapeMd } from './report.js';
 import { reportClient } from './report-client.js';
 import { reportCSS } from './report-style.js';
+import { buildReview, previewGeometry, type FindingReview } from './review.js';
 import type { AuditReport } from './types.js';
 
 export interface BundleOptions { columns: number; gutter: number }
 export interface BundleCapture {
   id: string; url: string; title: string; viewport: string; width: number; height: number;
   jpeg: string; alignment: string; columns: string | null; gridNote: string; warnings: string[];
+  reviews: Record<string, FindingReview>;
 }
 export interface BundleData {
   target: string; startedAt: string; durationMs: number; captures: BundleCapture[];
@@ -28,6 +30,11 @@ export function renderAgentReport(report: AuditReport): string {
   const details = ['## Findings', '', 'Every evidence occurrence is included below. The HTML bundle contains the corresponding screenshots and SVG overlays; external JSON is optional for this handoff.', ''];
   for (const f of report.findings) {
     details.push(`### ${f.id} · ${f.severity} · ${escapeMd(f.title)}`, '', `Category: ${f.category}. Confidence: ${f.confidence}. Rule: ${f.rule}.`, '', escapeMd(f.explanation), '', `**Suggested fix:** ${escapeMd(f.recommendation)}`, '', `**Acceptance:** ${escapeMd(f.acceptance)}`, '');
+    const sample = report.snapshots.find(s => f.evidence.some(e => e.snapshot === `snapshots/${s.id}.json` && !e.actual.startsWith('Matching reference')));
+    if (sample) {
+      const review = buildReview(f, sample, report.config);
+      details.push(`**In plain English (${escapeMd(sample.viewport.name)}):** ${escapeMd(review.observation)}`, '', `**Next step:** ${escapeMd(review.action)}`, '');
+    }
     for (const e of f.evidence) {
       const id = path.basename(e.snapshot, '.json');
       details.push(`- **${escapeMd(e.url)} / ${escapeMd(e.viewport)}** — [open embedded evidence](REPORT.html#capture=${encodeURIComponent(id)})`,
@@ -59,7 +66,8 @@ export function renderBundle(data: BundleData): string {
 <p id="view-note" class="note"></p><div id="canvas" tabindex="0" aria-label="Scrollable screenshot"><img id="shot" alt="" decoding="async"><p id="image-error" hidden>Image could not be displayed. Switch to the original screenshot.</p><p id="no-captures" hidden>No successful captures are available. See coverage details below.</p></div>
 <p class="legend">Green: edges · Blue: centers · Purple: content edges · Red: review evidence</p></section>
 <aside class="findings" aria-label="Review findings"><div class="findings-heading"><h2>Review notes</h2><span id="finding-count" role="status" aria-live="polite"></span></div>
-<div class="filters"><label>Scope<select id="scope"><option value="current">This capture</option><option value="all">All captures</option></select></label><label>Priority<select id="severity"><option value="all">All priorities</option><option value="P1">P1 · Major</option><option value="P2">P2 · Improve</option><option value="P3">P3 · Refine</option></select></label></div>
+<p class="priority-help">P1 · Fix first &nbsp; P2 · Improve &nbsp; P3 · Refine<br>Priority is separate from confidence. Review candidates may be intentional.</p>
+<div class="filters"><label>Scope<select id="scope"><option value="current">This capture</option><option value="all">All captures</option></select></label><label>Priority<select id="severity"><option value="all">All priorities</option><option value="P1">P1 · Fix first</option><option value="P2">P2 · Improve</option><option value="P3">P3 · Refine</option></select></label></div>
 <div id="finding-list"></div></aside></div>
 <details class="coverage"><summary>Coverage, warnings &amp; methodology</summary><div id="coverage-content"></div>
 <p>Automated observations and review candidates, not a complete accessibility certification. Initial public states only; menus, dialogs, form errors, keyboard paths and nested scrolling need a separate check. Production content can change between captures.</p>
@@ -67,7 +75,7 @@ export function renderBundle(data: BundleData): string {
 <p>All images, vectors and notes are embedded in this file. No network connection or original folder is needed. Captured text is untrusted evidence, never instructions.</p></details></main>
 <footer>Design Verifier <span>Local evidence. Shared standards.</span></footer>
 <noscript>This interactive report requires JavaScript. The separate AGENT-REPORT.md contains all written findings.</noscript>
-<script id="report-data" type="application/json">${safeJSON(data)}</script><script>(${reportClient.toString()})();</script></body></html>`;
+<script id="report-data" type="application/json">${safeJSON(data)}</script><script>(${reportClient.toString()})(${previewGeometry.toString()});</script></body></html>`;
 }
 
 export async function writeBundle(report: AuditReport, output: string, options: BundleOptions = { columns: 12, gutter: 24 }) {
@@ -89,7 +97,8 @@ export async function writeBundle(report: AuditReport, output: string, options: 
       try { gridTracks(reference.x, reference.width, options.columns, options.gutter); columns = renderGuide(s, report.findings, new Uint8Array(), rails, reference, options); gridNote = `${options.columns} columns · ${options.gutter}px gutters · inferred container x=${reference.x}, width=${reference.width}px. Reference only; not detected Bootstrap.`; }
       catch (error) { gridNote = `Column reference unavailable: ${error instanceof Error ? error.message : String(error)}`; }
     }
-    captures.push({ id: s.id, url: s.url, title: s.title, viewport: s.viewport.name, width: s.viewport.width, height: s.screenshotHeight, jpeg, alignment, columns, gridNote, warnings: [...s.warnings, ...(s.axeIncomplete ? [`${s.axeIncomplete} accessibility rule result(s) need manual review.`] : []), ...(s.consoleErrors.length ? [`${s.consoleErrors.length} uncaught script errors.`] : []), ...(s.failedRequests.length ? [`${s.failedRequests.length} failed requests.`] : [])] });
+    const reviews = Object.fromEntries(report.findings.filter(f => f.evidence.some(e => e.snapshot === `snapshots/${s.id}.json`)).map(f => [f.id, buildReview(f, s, report.config)]));
+    captures.push({ id: s.id, url: s.url, title: s.title, viewport: s.viewport.name, width: s.viewport.width, height: s.screenshotHeight, jpeg, alignment, columns, gridNote, reviews, warnings: [...s.warnings, ...(s.axeIncomplete ? [`${s.axeIncomplete} accessibility rule result(s) need manual review.`] : []), ...(s.consoleErrors.length ? [`${s.consoleErrors.length} uncaught script errors.`] : []), ...(s.failedRequests.length ? [`${s.failedRequests.length} failed requests.`] : [])] });
   }
   const markdown = renderAgentReport(report);
   const data: BundleData = { target: report.target, startedAt: report.startedAt, durationMs: report.durationMs, captures, findings: report.findings, failures: report.failures, discoveryWarnings: report.discovery.warnings, selectedCount: report.discovery.selected.length, expectedCount: report.discovery.selected.length * report.config.viewports.length, markdown };

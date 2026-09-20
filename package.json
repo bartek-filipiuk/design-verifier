@@ -1,6 +1,6 @@
 {
   "name": "design-verifier",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "Local, evidence-based design consistency auditor for production websites",
   "repository": {

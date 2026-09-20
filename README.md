@@ -49,7 +49,7 @@ Agent report:  …/reports/<run>/AGENT-REPORT.md
 ```
 
 1. Open `REPORT.html` in a browser. Select a page and viewport, then compare the original capture, measured lines or column reference.
-2. Review the notes and expand the measurements. Use **Show this evidence** to navigate to its capture.
+2. Read each note's **What we found**, numbered screenshot crop, **What to change** and **Done when**. Match the numbers to the measurements; use **Open full screenshot** for context.
 3. Give `AGENT-REPORT.md` and `REPORT.html` to the agent working in your website's source repository.
 
 The HTML includes its screenshots, SVG overlays and notes. You can move or share that one file and use it offline. No API key, hosted AI service or report server is required. The scanner runs locally; the target site's normal scripts and network requests still execute during capture.

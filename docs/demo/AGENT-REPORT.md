@@ -52,6 +52,10 @@ Input/select/button controls in the same centered visual row have similar font s
 
 **Acceptance:** Equivalent controls in the row have height differences &lt;=4px and preserve legible text and target size.
 
+**In plain English (desktop):** The tallest and shortest controls differ by 12 px, so their top and bottom edges do not line up.
+
+**Next step:** Use the same height and vertical padding for controls that belong in this row.
+
 - **http://127.0.0.1:40935/join / desktop \(1440×1000\)** — [open embedded evidence](REPORT.html#capture=02-desktop)
   - Selector: \#phone
   - Document box: x=289, y=722.8, width=510.1, height=60 CSS px.
@@ -82,6 +86,10 @@ Inputs/selects in the same form and matching wrapper family share a left edge; m
 **Suggested fix:** Inspect width, max-width, box-sizing and the wrapper padding. Use the same responsive width for equivalent fields; preserve intentionally short numeric or code inputs.
 
 **Acceptance:** Equivalent stacked fields have left/right edges matching within 4px, or the compact-field variant is documented.
+
+**In plain English (desktop):** These stacked fields start at the same edge, but their widths differ by up to 28 px.
+
+**Next step:** Make equivalent fields fill the same form column. Keep deliberately short fields only where the content calls for them.
 
 - **http://127.0.0.1:40935/join / desktop \(1440×1000\)** — [open embedded evidence](REPORT.html#capture=02-desktop)
   - Selector: \#business
@@ -139,6 +147,10 @@ At least three separate visual panels occupy the same column with a repeated edg
 
 **Acceptance:** Equivalent panel widths and their intended edges match within 4px at every affected viewport. Preserve any documented intentional variants.
 
+**In plain English (desktop):** The widest and narrowest panels differ by 80 px. Their edges do not form one consistent content column.
+
+**Next step:** If these panels should line up, give them one shared container width. Choose the intended width before changing CSS.
+
 - **http://127.0.0.1:40935/ / desktop \(1440×1000\)** — [open embedded evidence](REPORT.html#capture=01-desktop)
   - Selector: \#welcome
   - Document box: x=264, y=342.8, width=688, height=117 CSS px.
@@ -194,6 +206,10 @@ Panels share an outer left edge but padding/borders place their inner content ed
 **Suggested fix:** Compare padding-inline-start and border widths for equivalent panel roles. Use a shared inset token when text should share a rail; preserve intentional role-specific padding and never align the textarea alone to the outer panel.
 
 **Acceptance:** Equivalent panel content-box left edges differ by at most 4px, or their intentional inset variants are documented.
+
+**In plain English (desktop):** The outer left edges line up, but the inner content edges differ by 8 px. This measures padding and border, not the first letter.
+
+**Next step:** Use consistent left padding for equivalent panel content. Check whether icons or intentional variants explain the difference.
 
 - **http://127.0.0.1:40935/ / desktop \(1440×1000\)** — [open embedded evidence](REPORT.html#capture=01-desktop)
   - Selector: \#welcome
@@ -251,6 +267,10 @@ A non-inline control is smaller than the configured 44px comfort target. Associa
 
 **Acceptance:** Affected standalone controls reach 44×44px, or a documented intentional exception is verified.
 
+**In plain English (mobile):** The clickable area is smaller than the configured 44 × 44 px comfort target. This is a usability suggestion, not an automatic accessibility failure.
+
+**Next step:** Add clickable padding or a minimum size where space allows. Keep neighboring hit areas separate.
+
 - **http://127.0.0.1:40935/ / mobile \(390×844\)** — [open embedded evidence](REPORT.html#capture=01-mobile)
   - Selector: body &gt; header &gt; a
   - Document box: x=16, y=24, width=116, height=28 CSS px.
@@ -281,6 +301,10 @@ A non-inline control is smaller than the configured 44px comfort target. Associa
 **Suggested fix:** Increase the clickable padding or minimum size where space permits; preserve inline text flow and avoid overlapping hit areas.
 
 **Acceptance:** Affected standalone controls reach 44×44px, or a documented intentional exception is verified.
+
+**In plain English (mobile):** The clickable area is smaller than the configured 44 × 44 px comfort target. This is a usability suggestion, not an automatic accessibility failure.
+
+**Next step:** Add clickable padding or a minimum size where space allows. Keep neighboring hit areas separate.
 
 - **http://127.0.0.1:40935/ / mobile \(390×844\)** — [open embedded evidence](REPORT.html#capture=01-mobile)
   - Selector: body &gt; header &gt; nav &gt; a:nth-of-type\(1\)

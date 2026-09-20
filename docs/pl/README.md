@@ -57,12 +57,14 @@ To uruchamia fikcyjną stronę lokalnie, skanuje ją i zamyka serwer. Celowo ma 
 1. Sprawdź liczbę wykonanych widoków oraz **Coverage, warnings & methodology**. Brak pomiaru nie oznacza braku problemu.
 2. W **Page** wybierz podstronę, a w **Viewport** szerokość.
 3. W **Overlay** przełączaj zwykły screen, zmierzone linie wyrównania i siatkę kolumn.
-4. W **Review notes** czytaj uwagi. Rozwiń **measurements & selectors**, aby zobaczyć selektor, wymiary i oczekiwany stan.
+4. Każda uwaga w **Review notes** ma jasny opis problemu, własny wycinek screena z numerami elementów oraz listę pomiarów. **What to change** mówi, co zmienić, a **Done when** — jak sprawdzić poprawkę. **Screenshot focus** wybiera inne wystąpienie; **Open full screenshot** pokazuje pełny kontekst.
 5. **Show this evidence** przechodzi do widoku z danym pomiarem. **Actual pixels** pozwala obejrzeć screen bez pomniejszenia.
 
 Zielone linie oznaczają powtarzające się krawędzie, niebieskie — osie środka, fioletowe — wewnętrzne krawędzie treści. Czerwone ramki wskazują elementy porównywane w uwagach o układzie; mogą obejmować także poprawny punkt odniesienia.
 
 **Siatka 12 kolumn jest pomocnicza.** Narzędzie nie stwierdza, że strona używa Bootstrapa ani że musi pasować do tej siatki. Linie wynikające z pomiarów i nakładka kolumn to dwa różne sposoby oglądania układu.
+
+Poprawny widok w innej szerokości jest opisany jako **Matching reference** i ma zielone ramki. Nie jest kolejnym błędem. Szczegóły techniczne i selektory są dostępne po rozwinięciu **measurements & selectors**.
 
 ## Co jest sprawdzane
 

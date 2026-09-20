@@ -1,7 +1,8 @@
 import type { BundleData, BundleCapture } from './bundle.js';
+import type { FindingReview, previewGeometry } from './review.js';
 
 // Serialized into the standalone report after tsc compilation. No runtime imports.
-export function reportClient() {
+export function reportClient(getPreview: typeof previewGeometry) {
   const data: BundleData = JSON.parse(document.getElementById('report-data')!.textContent!);
   const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
   const page = el<HTMLSelectElement>('page'), viewport = el<HTMLSelectElement>('viewport'), overlay = el<HTMLSelectElement>('overlay');
@@ -33,6 +34,48 @@ export function reportClient() {
     if (image.complete) position(); else image.addEventListener('load', position, { once: true });
     canvas.focus({ preventScroll: true }); canvas.scrollIntoView({ block: 'nearest' });
   }
+  function reviewPreview(capture: BundleCapture, review: FindingReview) {
+    const figure = node('figure', undefined, 'review-preview');
+    const picture = node('div', undefined, 'preview-picture');
+    const location = node('figcaption', `${new URL(capture.url).pathname} · ${capture.viewport} · ${capture.width}px`);
+    const focusControl = node('label', 'Screenshot focus');
+    const focus = node('select');
+    review.items.forEach((item, i) => { if (item.box) option(focus, item.label, String(i)); });
+    const measurements = node('ol', undefined, 'preview-measurements');
+    const note = node('p', undefined, 'preview-note');
+    const open = node('button', 'Open full screenshot'); open.type = 'button';
+    open.addEventListener('click', () => showEvidence(capture.id, review.items[Number(focus.value)]?.box?.y));
+    const svgNode = (tag: string, attrs: Record<string, string | number>) => {
+      const n = document.createElementNS('http://www.w3.org/2000/svg', tag);
+      for (const [key, value] of Object.entries(attrs)) n.setAttribute(key, String(value));
+      return n;
+    };
+    function draw() {
+      const geometry = getPreview(review.items, capture.width, capture.height, Number(focus.value));
+      picture.replaceChildren(); measurements.replaceChildren();
+      if (!geometry) { note.textContent = 'No visible screenshot region was captured for this evidence. Use the measurements below and reproduce on the page.'; open.hidden = true; return; }
+      open.hidden = false;
+      const { crop, markers } = geometry;
+      const svg = svgNode('svg', { viewBox: `${crop.x} ${crop.y} ${crop.width} ${crop.height}`, role: 'img', 'aria-label': `${review.title}. Screenshot with numbered elements ${markers.join(', ')}. Measurements are listed below.`, preserveAspectRatio: 'xMidYMid meet' });
+      svg.append(svgNode('image', { x: 0, y: 0, width: capture.width, height: capture.height, href: `data:image/jpeg;base64,${capture.jpeg}` }));
+      const unit = crop.width / 460, size = 23 * unit, color = review.reference ? '#23563f' : '#a12c20';
+      for (const item of review.items.filter(i => markers.includes(i.number))) {
+        const b = item.box!;
+        svg.append(svgNode('rect', { x: b.x, y: b.y, width: b.width, height: b.height, fill: 'none', stroke: color, 'stroke-width': 2 * unit, 'stroke-dasharray': `${5 * unit} ${3 * unit}` }));
+        const x = Math.min(crop.x + crop.width - size, Math.max(crop.x, b.x)), y = Math.min(crop.y + crop.height - size, Math.max(crop.y, b.y - size));
+        svg.append(svgNode('rect', { x, y, width: size, height: size, rx: 3 * unit, fill: color }));
+        const number = svgNode('text', { x: x + size / 2, y: y + size * .72, 'text-anchor': 'middle', fill: '#fff', 'font-family': 'sans-serif', 'font-weight': 700, 'font-size': 14 * unit }); number.textContent = String(item.number); svg.append(number);
+        const line = node('li'); line.value = item.number; line.append(node('strong', item.measurement), node('span', item.label)); measurements.append(line);
+      }
+      picture.append(svg);
+      const missing = review.items.filter(i => !i.box).length;
+      note.textContent = `${review.reference ? 'Green boxes: matching reference.' : 'Numbered boxes identify compared elements, including reference peers.'}${geometry.clipped ? ' Some evidence is outside this crop; change Screenshot focus or open the full view.' : ''}${missing ? ` ${missing} measurement(s) have no visible region in this capture.` : ''}`;
+    }
+    if (focus.options.length > 1) { focusControl.append(focus); figure.append(focusControl); }
+    figure.append(picture, location, measurements, note, open);
+    focus.addEventListener('change', draw); draw();
+    return figure;
+  }
   function findings() {
     const root = el('finding-list'); root.replaceChildren();
     const snapshot = active ? `snapshots/${active.id}.json` : '';
@@ -40,13 +83,20 @@ export function reportClient() {
     text('finding-count', `${visible.length} ${visible.length === 1 ? 'group' : 'groups'}`);
     if (!visible.length) root.append(node('p', 'No findings match this view and priority. This is not a guarantee of a defect-free layout.', 'empty'));
     for (const f of visible) {
+      const capture = active?.reviews[f.id] ? active : data.captures.find(c => c.reviews[f.id] && !c.reviews[f.id]!.reference) ?? data.captures.find(c => c.reviews[f.id]);
+      const review = capture?.reviews[f.id];
       const article = node('article', undefined, 'finding');
-      const meta = node('div', undefined, 'finding-meta'); meta.append(node('span', f.severity, `priority ${f.severity}`), node('span', f.confidence === 'high' ? 'Measured finding' : 'Review candidate'), node('code', f.id));
-      article.append(meta, node('h3', f.title), node('p', f.explanation));
-      const fix = node('p'); fix.append(node('strong', 'Suggested fix. '), document.createTextNode(f.recommendation)); article.append(fix);
-      const accept = node('p'); accept.append(node('strong', 'Acceptance. '), document.createTextNode(f.acceptance)); article.append(accept);
+      article.dataset.finding = f.id;
+      const priority = { P1: 'Fix first', P2: 'Improve', P3: 'Refine' };
+      const meta = node('div', undefined, 'finding-meta'); meta.append(node('span', `${f.severity} · ${priority[f.severity]}`, `priority ${f.severity}`), node('span', review?.reference ? 'Matching reference' : f.confidence === 'high' ? 'Measured finding' : 'Review candidate'));
+      article.append(meta, node('h3', review?.title ?? f.title));
+      const observed = node('p'); observed.append(node('strong', 'What we found. '), document.createTextNode(review?.observation ?? f.explanation)); article.append(observed);
+      if (capture && review) article.append(reviewPreview(capture, review));
+      const fix = node('p'); fix.append(node('strong', 'What to change. '), document.createTextNode(review?.action ?? f.recommendation)); article.append(fix);
+      const accept = node('p'); accept.append(node('strong', 'Done when. '), document.createTextNode(review?.check ?? f.acceptance)); article.append(accept);
       const evidence = scope.value === 'all' ? f.evidence : f.evidence.filter(e => e.snapshot === snapshot);
       const details = node('details'); details.append(node('summary', `${evidence.length} measurements & selectors`));
+      details.append(node('p', `${f.id} · ${f.rule}`), node('p', f.explanation), node('p', `Implementation guidance: ${f.recommendation}`), node('p', `Full acceptance criteria: ${f.acceptance}`));
       for (const e of evidence) {
         const row = node('div', undefined, 'measurement'); row.append(node('p', `${e.url} · ${e.viewport}`), node('code', e.selector), node('p', e.actual), node('p', `Expected: ${e.expected}`));
         if (e.box) row.append(node('p', `x=${e.box.x}, y=${e.box.y}, width=${e.box.width}, height=${e.box.height}px`));
