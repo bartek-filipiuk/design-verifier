@@ -18,6 +18,11 @@ export interface ElementData {
   inputType?: string;
   imageSrc?: string;
 }
+/** A wrapped prose block measured for line length, including text inside closed <details>. */
+export interface TextBlock {
+  selector: string; container: string; box: Box; cpl: number; lines: number;
+  lineWidth: number; fontSize: string; text: string; collapsed: boolean;
+}
 export interface AccessibilityIssue {
   id: string; impact: string | null; help: string; helpUrl: string;
   nodes: { selector: string; summary: string; box?: Box }[];
@@ -25,7 +30,7 @@ export interface AccessibilityIssue {
 export interface Snapshot {
   id: string; url: string; requestedUrl: string; title: string; viewport: Viewport;
   status: number; durationMs: number; documentWidth: number; documentHeight: number;
-  screenshot: string; screenshotHeight: number; elements: ElementData[];
+  screenshot: string; screenshotHeight: number; elements: ElementData[]; textBlocks?: TextBlock[];
   totalElements: number; truncated: boolean; links: string[]; warnings: string[];
   consoleErrors: string[]; failedRequests: string[]; axe: AccessibilityIssue[];
   axeIncomplete: number; axePasses: number; layoutShift: number;

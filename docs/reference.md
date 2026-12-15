@@ -46,6 +46,7 @@ Output directories must be new: an existing directory is refused to prevent mixi
 | `broken-image` | Completed image has zero intrinsic width; skipped with a capture warning when the request failed on the auditing machine (for example `net::ERR_INSUFFICIENT_RESOURCES`) | High |
 | `repeated-style-drift` | Dominant sibling padding, font size, radius or gap differs from a minority | Review |
 | `repeated-row-alignment` | Repeated row items have inconsistent top edges | Review |
+| `text-line-length` | Wrapped `p`/`li`/`dd`/`blockquote` text estimated above 90 characters per line (P3) or 110 (P2), grouped per container; text in closed `<details>` included, overlays/nav/header/footer/code excluded | Review / P3–P2 |
 | `spacing-rhythm` | Repeated vertical siblings have an outlier gap, judged per page; open and closed `<details>` are separate stacks | Review |
 | `section-content-alignment` | Leading headings in equivalent section containers use different text-start edges, including nested padding | Review / P2 |
 | `section-column-alignment` | Internal right-column starts shift between two sections with matching outer content edges; measured pair lines and gutter values | Review / P2 |

@@ -1,4 +1,4 @@
-import type { ElementData, Config } from './types.js';
+import type { ElementData, Config, TextBlock } from './types.js';
 
 // Runs inside the page. Keep dependencies self-contained for Playwright serialization.
 export function collectDOM(options: Pick<Config, 'maxElements' | 'ignoreSelectors'>) {
@@ -68,9 +68,40 @@ export function collectDOM(options: Pick<Config, 'maxElements' | 'ignoreSelector
       imageSrc: el instanceof HTMLImageElement && el.currentSrc ? el.currentSrc.split('?')[0] : undefined,
     });
   }
+  // Line length: a separate bounded pass, so text in closed <details> (skipped above) is measured
+  // without leaking hidden boxes into the geometry rules.
+  const textBlocks: TextBlock[] = [];
+  for (const el of document.body.querySelectorAll('p, li, dd, blockquote')) {
+    if (textBlocks.length >= 400) break;
+    if (!(el instanceof HTMLElement) || options.ignoreSelectors.some(s => el.closest(s))) continue;
+    if (el.querySelector('p, li, ul, ol, dl, dd, div, table, pre, blockquote') || el.closest('nav, header, footer, pre, code, table, dialog, [role=dialog], [role=navigation]')) continue;
+    const closed = el.closest('summary') ? null : el.closest('details:not([open])');
+    if (!closed && !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
+    let overlay = false;
+    for (let a: Element | null = el; a && a !== document.body; a = a.parentElement) if (['fixed', 'absolute', 'sticky'].includes(css(a).position)) { overlay = true; break; }
+    if (overlay) continue;
+    const text = (el.textContent ?? '').replace(/\s+/g, ' ').trim();
+    if (text.length < 40) continue;
+    const range = document.createRange(); range.selectNodeContents(el);
+    const lines: { top: number; left: number; right: number }[] = [];
+    for (const r of range.getClientRects()) {
+      if (r.width < 1 || r.height < 1) continue;
+      const line = lines.find(l => Math.abs(l.top - r.top) < r.height / 2);
+      if (line) { line.left = Math.min(line.left, r.left); line.right = Math.max(line.right, r.right); }
+      else lines.push({ top: r.top, left: r.left, right: r.right });
+    }
+    if (lines.length < 2) continue;
+    const widths = lines.map(l => l.right - l.left), total = widths.reduce((a, b) => a + b, 0), widest = Math.max(...widths);
+    const summary = closed?.querySelector('summary');
+    textBlocks.push({
+      selector: selector(el), container: selector(el.closest('section, article, aside, main, [role=main]') ?? document.body),
+      box: box((summary ?? el).getBoundingClientRect()), cpl: Math.round(widest / (total / text.length)), lines: lines.length,
+      lineWidth: round(widest), fontSize: css(el).fontSize, text: text.slice(0, 80), collapsed: !!closed,
+    });
+  }
   const perf = performance.getEntriesByType('resource') as PerformanceResourceTiming[];
   return {
-    elements, totalElements: visible, truncated: visible > options.maxElements,
+    elements, textBlocks, totalElements: visible, truncated: visible > options.maxElements,
     documentWidth: document.documentElement.scrollWidth, documentHeight: Math.max(document.documentElement.scrollHeight, document.body.scrollHeight),
     links: [...document.querySelectorAll<HTMLAnchorElement>('a[href]')].map(a => a.href),
     resources: perf.length, transferBytes: perf.reduce((sum, r) => sum + r.transferSize, 0),
