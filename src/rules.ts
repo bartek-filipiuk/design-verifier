@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { Config, ElementData, Evidence, Finding, Snapshot } from './types.js';
 import { analyzeLayout } from './layout-rules.js';
 import { analyzeSectionContent } from './section-rules.js';
-import { analyzeSectionColumns } from './column-rules.js';
+import { analyzeHeadingOnlyColumns, analyzeSectionColumns } from './column-rules.js';
 import { analyzeTextMeasure } from './text-rules.js';
 import { analyzePeerColumns } from './peer-rules.js';
 
@@ -154,6 +154,7 @@ export function analyze(snapshots: Snapshot[], config: Config): Finding[] {
   analyzeSectionColumns(snapshots, config, add);
   analyzeTextMeasure(snapshots, config, add);
   analyzePeerColumns(snapshots, config, add);
+  analyzeHeadingOnlyColumns(snapshots, config, add);
   return [...findings.values()].sort((a, b) => a.severity.localeCompare(b.severity) || a.rule.localeCompare(b.rule) || a.id.localeCompare(b.id));
 }
 

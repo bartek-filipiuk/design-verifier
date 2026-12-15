@@ -75,3 +75,65 @@ export function analyzeSectionColumns(snapshots: Snapshot[], config: Config, emi
     }
   }
 }
+
+const MEDIA_OR_CONTROL = new Set(['img', 'picture', 'video', 'svg', 'iframe', 'canvas', 'form', 'input', 'select', 'textarea', 'button']);
+
+/**
+ * A side-by-side split where one column holds only a heading and the other runs far longer leaves a
+ * large empty block beside the content. Heading-left is a legitimate editorial pattern, so this is a
+ * P3 review candidate that reports the empty area, not a verdict.
+ */
+export function analyzeHeadingOnlyColumns(snapshots: Snapshot[], config: Config, emit: Emit) {
+  const tolerance = config.alignmentTolerance;
+  for (const s of snapshots) {
+    const bySelector = new Map(s.elements.map(e => [e.selector, e]));
+    const kids = new Map<string, ElementData[]>();
+    for (const e of s.elements) { const list = kids.get(e.parent) ?? []; list.push(e); kids.set(e.parent, list); }
+    const descendants = (e: ElementData) => {
+      const out: ElementData[] = [], stack = [...(kids.get(e.selector) ?? [])];
+      while (stack.length && out.length < 2000) { const c = stack.pop()!; out.push(c); stack.push(...(kids.get(c.selector) ?? [])); }
+      return out;
+    };
+    const ancestors = (e: ElementData) => {
+      const path: ElementData[] = []; const seen = new Set<string>(); let current: ElementData | undefined = e;
+      while (current && path.length < 40 && !seen.has(current.selector)) { path.push(current); seen.add(current.selector); current = bySelector.get(current.parent); }
+      return path;
+    };
+    const contentBottom = (column: ElementData, inside: ElementData[]) => {
+      let bottom = -1;
+      for (const c of [column, ...inside]) {
+        if (c.positioned) continue;
+        for (const r of c.textRects) bottom = Math.max(bottom, r.y + r.height);
+        if (c !== column && MEDIA_OR_CONTROL.has(c.tag)) bottom = Math.max(bottom, c.box.y + c.box.height);
+      }
+      return bottom < 0 ? column.box.y + column.box.height : bottom;
+    };
+    for (const frame of s.elements) {
+      if (!['grid', 'flex'].includes(frame.styles.display ?? '') || frame.box.height < 240 || unsafe(frame)) continue;
+      if (frame.styles.display === 'flex' && !['row', ''].includes(frame.styles.flexDirection ?? '')) continue;
+      if (!ancestors(frame).some(e => e.tag === 'main' || e.role === 'main')) continue;
+      const columns = (kids.get(frame.selector) ?? []).filter(e => !e.positioned).sort((a, b) => a.box.x - b.box.x);
+      if (columns.length !== 2) continue;
+      const [left, right] = columns as [ElementData, ElementData];
+      if (end(left) > right.box.x + tolerance || columns.some(c => c.box.width < frame.box.width * 0.22 || c.styles.position === 'sticky')) continue;
+      const inside = columns.map(descendants);
+      const heights = columns.map((c, i) => contentBottom(c, inside[i]!) - c.box.y);
+      const short = heights[0]! <= heights[1]! ? 0 : 1, tall = 1 - short;
+      const column = columns[short]!, all = [column, ...inside[short]!];
+      const text = all.filter(e => e.textRects.length > 0);
+      const headingOnly = text.length > 0 && text.every(e => ancestors(e).some(a => /^h[1-4]$/.test(a.tag))) &&
+        !all.some(e => e !== column && (MEDIA_OR_CONTROL.has(e.tag) || e.interactive || e.styles.position === 'sticky'));
+      const empty = heights[tall]! - heights[short]!;
+      if (!headingOnly || heights[short]! > heights[tall]! * 0.4 || empty < 200) continue;
+      const heading = text[0]!;
+      emit(`${s.requestedUrl}:${frame.selector}`, {
+        rule: 'heading-only-column', title: 'A heading sits alone in a column beside much longer content', severity: 'P3', confidence: 'medium', category: 'Layout balance',
+        explanation: `One column of a side-by-side section holds only the heading, so ${Math.round(empty)} px of its height stays empty while the other column continues. Readers see a large blank block next to the content. Heading-left can be a deliberate editorial layout (often with a sticky heading); review before changing.`,
+        recommendation: 'Put the heading above the content and let the content use one column (with a readable max-width), or make the heading column carry something (a sticky heading, an image, a summary). Keep the change consistent across similar sections.',
+        acceptance: 'No column of the section is more than about 200 px of empty space beside its sibling, or the heading-left layout is a reviewed, deliberate choice.',
+      }, [
+        { url: s.url, viewport: `${s.viewport.name} (${s.viewport.width}×${s.viewport.height})`, selector: heading.selector, box: heading.box, screenshot: s.screenshot, snapshot: `snapshots/${s.id}.json`, actual: `heading-only column: content-height=${Math.round(heights[short]!)}px; sibling content-height=${Math.round(heights[tall]!)}px; empty=${Math.round(empty)}px; empty-width=${Math.round(column.box.width)}px; layout=${frame.selector}`, expected: 'Heading above the content, or a column that carries content beside the sibling' },
+      ]);
+    }
+  }
+}

@@ -48,6 +48,7 @@ Output directories must be new: an existing directory is refused to prevent mixi
 | `repeated-row-alignment` | Repeated row items have inconsistent top edges | Review |
 | `text-line-length` | Wrapped `p`/`li`/`dd`/`blockquote` text estimated above 90 characters per line (P3) or 110 (P2), grouped per container; text in closed `<details>` included, overlays/nav/header/footer/code excluded | Review / P3–P2 |
 | `peer-column-alignment` | In equal-height sibling columns, equal-height media at the same position start at different heights (P2), or same-kind footers (action, ruled or filled block) end at different heights (P3) | Review / P2–P3 |
+| `heading-only-column` | A side-by-side split under `main` where one column holds only an h1–h4 (no media or controls), its content is at most 40% of the sibling's height and at least 200 px stays empty; sticky columns excluded | Review / P3 |
 | `spacing-rhythm` | Repeated vertical siblings have an outlier gap, judged per page; open and closed `<details>` are separate stacks | Review |
 | `section-content-alignment` | Leading headings in equivalent section containers use different text-start edges, including nested padding | Review / P2 |
 | `section-column-alignment` | Internal right-column starts shift between two sections with matching outer content edges; measured pair lines and gutter values | Review / P2 |
