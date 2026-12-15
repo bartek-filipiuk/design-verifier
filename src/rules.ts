@@ -4,6 +4,7 @@ import { analyzeLayout } from './layout-rules.js';
 import { analyzeSectionContent } from './section-rules.js';
 import { analyzeSectionColumns } from './column-rules.js';
 import { analyzeTextMeasure } from './text-rules.js';
+import { analyzePeerColumns } from './peer-rules.js';
 
 const px = (v: string | undefined) => Number.parseFloat(v ?? '0') || 0;
 const near = (a: number, b: number, tolerance = 2) => Math.abs(a - b) <= tolerance;
@@ -152,6 +153,7 @@ export function analyze(snapshots: Snapshot[], config: Config): Finding[] {
   analyzeSectionContent(snapshots, config, add);
   analyzeSectionColumns(snapshots, config, add);
   analyzeTextMeasure(snapshots, config, add);
+  analyzePeerColumns(snapshots, config, add);
   return [...findings.values()].sort((a, b) => a.severity.localeCompare(b.severity) || a.rule.localeCompare(b.rule) || a.id.localeCompare(b.id));
 }
 
