@@ -54,7 +54,8 @@ export function collectDOM(options: Pick<Config, 'maxElements' | 'ignoreSelector
     const classes = [...el.classList].sort().join(' ');
     elements.push({
       selector: selector(el), tag, classes, parent: selector(p),
-      family: `${tag}.${classes}`, text: (el.innerText ?? el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 160),
+      // An open <details> is a different visual state from a closed one; never mix them in one stack.
+      family: `${tag}.${classes}${el instanceof HTMLDetailsElement && el.open ? '[open]' : ''}`, text: (el.innerText ?? el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 160),
       box: box(r), parentBox: box(p.getBoundingClientRect()),
       region: el.closest('header,footer,nav,aside,main,[role=main],[role=navigation]')?.tagName.toLowerCase() ?? 'body',
       role: el.getAttribute('role') ?? '', styles: Object.fromEntries(props.map(key => [key, String(s[key as keyof CSSStyleDeclaration] ?? '')])),
@@ -64,6 +65,7 @@ export function collectDOM(options: Pick<Config, 'maxElements' | 'ignoreSelector
       scrollContainer, positioned, textRects: rects,
       brokenImage: el instanceof HTMLImageElement && el.complete && el.naturalWidth === 0 && !!el.currentSrc,
       imageLoaded: el instanceof HTMLImageElement && el.complete && el.naturalWidth > 0,
+      imageSrc: el instanceof HTMLImageElement && el.currentSrc ? el.currentSrc.split('?')[0] : undefined,
     });
   }
   const perf = performance.getEntriesByType('resource') as PerformanceResourceTiming[];

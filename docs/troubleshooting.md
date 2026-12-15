@@ -71,3 +71,11 @@ the dashed red lines in the alignment overlay. Decide whether to use a common gr
 and gutter or retain an intentional ratio variant; the earlier section is not automatically
 correct. Single-column mobile layouts do not participate. The detector needs semantic
 section/region boundaries and two substantial direct grid/flex children.
+
+## The run says 0 findings but also INCOMPLETE
+
+Some captures failed, so the count covers only the pages and viewports that were measured. The
+summary line shows `measured/expected captures`, and the INCOMPLETE list names each missing page
+and viewport. Renderer crashes are retried once; repeated crashes usually mean the machine is short
+of memory (other browsers, builds or scans running at the same time). Close them or lower
+`--concurrency`, then run again. Exit code 3 marks such a run in scripts.

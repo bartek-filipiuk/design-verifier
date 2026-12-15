@@ -25,7 +25,9 @@ async function main() {
   });
   const output = path.resolve(values.output ?? `reports/${new URL(target).hostname}-${new Date().toISOString().replace(/[:.]/g, '-')}`);
   const report = await audit(target, config, output);
-  console.log(`\nVisual report: ${path.join(output, 'REPORT.html')}\nAgent report: ${path.join(output, 'AGENT-REPORT.md')}\n${report.snapshots.length} captures; ${report.findings.length} grouped findings; ${(report.durationMs / 1000).toFixed(1)}s capture/analysis`);
+  const expected = report.discovery.selected.length * report.config.viewports.length;
+  console.log(`\nVisual report: ${path.join(output, 'REPORT.html')}\nAgent report: ${path.join(output, 'AGENT-REPORT.md')}\n${report.snapshots.length}/${expected} captures; ${report.findings.length} grouped findings; ${(report.durationMs / 1000).toFixed(1)}s capture/analysis`);
+  if (report.failures.length) console.log(`\nINCOMPLETE: ${report.failures.length} of ${expected} captures failed. The findings above do not cover:\n${report.failures.map(f => `  - ${f.url} (${f.viewport}): ${f.error.split('\n')[0]}`).join('\n')}`);
   if (report.failures.length || !report.snapshots.length || report.snapshots.some(s => s.warnings.some(w => w.startsWith('Accessibility scan unavailable')))) process.exitCode = 3;
   else if (values['fail-on'] && report.findings.some(f => f.severity <= values['fail-on']!)) process.exitCode = 1;
 }

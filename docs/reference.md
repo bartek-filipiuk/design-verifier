@@ -43,10 +43,10 @@ Output directories must be new: an existing directory is refused to prevent mixi
 | --- | --- | --- |
 | `horizontal-overflow` | Document width exceeds viewport; candidate outer containers are listed | High |
 | `clipped-text` | Text exceeds hidden/clip bounds without ellipsis or line clamp | Review |
-| `broken-image` | Completed image has zero intrinsic width | High |
+| `broken-image` | Completed image has zero intrinsic width; skipped with a capture warning when the request failed on the auditing machine (for example `net::ERR_INSUFFICIENT_RESOURCES`) | High |
 | `repeated-style-drift` | Dominant sibling padding, font size, radius or gap differs from a minority | Review |
 | `repeated-row-alignment` | Repeated row items have inconsistent top edges | Review |
-| `spacing-rhythm` | Repeated vertical siblings have an outlier gap | Review |
+| `spacing-rhythm` | Repeated vertical siblings have an outlier gap, judged per page; open and closed `<details>` are separate stacks | Review |
 | `section-content-alignment` | Leading headings in equivalent section containers use different text-start edges, including nested padding | Review / P2 |
 | `section-column-alignment` | Internal right-column starts shift between two sections with matching outer content edges; measured pair lines and gutter values | Review / P2 |
 | `section-edge-alignment` | Main sections deviate from the repeated content edge | Review |
@@ -212,7 +212,7 @@ reports/<run>/
 
 Findings have deterministic IDs for grouping across runs when the component signature is unchanged. Baselines, measurements and evidence paths are explicit. Node/Chromium version, timestamp, viewport, locale, timezone and rendering preferences are stored. Production content can change between captures; this is a sampled audit, not a pixel regression baseline.
 
-Exit codes: **0** completed, **1** requested priority gate failed, **2** invalid config or fatal runtime error, **3** partial capture or unavailable accessibility scan. Capture failures retain the completed report. Stopping a process may leave only per-page evidence; use a new directory for the next run.
+Exit codes: **0** completed, **1** requested priority gate failed, **2** invalid config or fatal runtime error, **3** partial capture or unavailable accessibility scan. Capture failures retain the completed report. A capture that fails with a renderer crash (`Page crashed`, `Target crashed`, `Unable to capture screenshot`) is retried once in a fresh browser context. When captures still fail, the CLI prints `INCOMPLETE` with every page and viewport that was not measured: a finding count from such a run does not cover them. Stopping a process may leave only per-page evidence; use a new directory for the next run.
 
 ## Performance and limits
 

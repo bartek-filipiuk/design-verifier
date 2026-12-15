@@ -3,9 +3,24 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Browser, BrowserContext } from 'playwright';
 import { collectDOM } from './collect.js';
-import type { Config, Snapshot, Viewport } from './types.js';
+import type { Config, ElementData, Snapshot, Viewport } from './types.js';
 
 const require = createRequire(import.meta.url);
+// Network errors raised by the local browser or machine, not by the audited site.
+const LOCAL_NET_ERROR = /net::ERR_(INSUFFICIENT_RESOURCES|NETWORK_IO_SUSPENDED|NETWORK_CHANGED|INTERNET_DISCONNECTED|OUT_OF_MEMORY)\b/;
+
+/** Clears broken-image flags caused by local request failures and returns capture warnings for them. */
+export function excuseLocalImageFailures(elements: Pick<ElementData, 'brokenImage' | 'imageSrc'>[], failedRequests: string[]): string[] {
+  const warnings: string[] = [];
+  for (const e of elements) {
+    if (!e.brokenImage || !e.imageSrc) continue;
+    const failure = failedRequests.find(r => r.includes(` ${e.imageSrc}: `) && LOCAL_NET_ERROR.test(r));
+    if (!failure) continue;
+    e.brokenImage = false;
+    warnings.push(`Image request failed on this machine, not on the site (${failure.match(LOCAL_NET_ERROR)![0]}); broken-image not reported for ${e.imageSrc}`);
+  }
+  return warnings;
+}
 const axeSource = readFile(require.resolve('axe-core/axe.min.js'), 'utf8');
 export async function makeContext(browser: Browser, viewport: Viewport) {
   return browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: 1, locale: 'pl-PL', timezoneId: 'Europe/Warsaw', colorScheme: 'light', reducedMotion: 'reduce', acceptDownloads: false, serviceWorkers: 'block' });
@@ -39,6 +54,7 @@ export async function capture(context: BrowserContext, url: string, viewport: Vi
     // Validate user selectors before measurement instead of silently ignoring a bad config.
     await page.evaluate(selectors => { for (const s of selectors) document.querySelector(s); }, config.ignoreSelectors);
     const dom = await page.evaluate(collectDOM, { maxElements: config.maxElements, ignoreSelectors: config.ignoreSelectors });
+    warnings.push(...excuseLocalImageFailures(dom.elements, failedRequests));
     if (dom.truncated) warnings.push(`DOM truncated: ${dom.totalElements} visible elements, measured ${dom.elements.length}`);
     if (dom.documentHeight > config.maxScrollHeight) warnings.push(`Screenshot/scroll capped at ${config.maxScrollHeight}px; geometry still covers the measured DOM`);
     const screenshot = `screenshots/${id}.jpg`, screenshotHeight = Math.min(dom.documentHeight, config.maxScrollHeight);

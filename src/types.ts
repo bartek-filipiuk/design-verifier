@@ -16,6 +16,7 @@ export interface ElementData {
   textRects: Box[]; brokenImage: boolean; imageLoaded: boolean;
   targetBox?: Box;
   inputType?: string;
+  imageSrc?: string;
 }
 export interface AccessibilityIssue {
   id: string; impact: string | null; help: string; helpUrl: string;

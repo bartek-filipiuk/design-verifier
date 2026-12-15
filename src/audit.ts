@@ -8,6 +8,9 @@ import { renderReport } from './report.js';
 import { writeBundle } from './bundle.js';
 import type { AuditReport, Config, Failure, Snapshot } from './types.js';
 
+/** Renderer crashes are environment failures (memory, GPU), not properties of the page; they deserve one retry. */
+export const isCrash = (message: string) => /Page crashed|Target crashed|Target page, context or browser has been closed|Unable to capture screenshot/i.test(message);
+
 export async function audit(target: string, config: Config, output: string, log: (message: string) => void = console.log): Promise<AuditReport> {
   const started = Date.now(), snapshots: Snapshot[] = [], failures: Failure[] = [];
   // Exclusive creation prevents accidentally mixing old screenshots/findings into a new run.
@@ -34,14 +37,24 @@ export async function audit(target: string, config: Config, output: string, log:
           let ctx = contexts.get(job.viewport.name);
           if (!ctx) { ctx = await makeContext(browser, job.viewport); contexts.set(job.viewport.name, ctx); }
           log(`Capture ${job.id}: ${job.url}`);
-          try {
-            const snapshot = await capture(ctx, job.url, job.viewport, job.id, output, config);
-            snapshots.push(snapshot);
-            await writeFile(path.join(output, 'snapshots', `${snapshot.id}.json`), JSON.stringify(snapshot, null, 2));
-          } catch (e) {
-            const error = e instanceof Error ? e.message : String(e);
-            failures.push({ url: job.url, viewport: job.viewport.name, error });
-            log(`Failed ${job.id}: ${error.split('\n')[0]}`);
+          for (let attempt = 1; ; attempt++) {
+            try {
+              const snapshot = await capture(ctx, job.url, job.viewport, job.id, output, config);
+              snapshots.push(snapshot);
+              await writeFile(path.join(output, 'snapshots', `${snapshot.id}.json`), JSON.stringify(snapshot, null, 2));
+              break;
+            } catch (e) {
+              const error = e instanceof Error ? e.message : String(e);
+              if (attempt === 1 && isCrash(error)) {
+                log(`Retry ${job.id} in a fresh context after: ${error.split('\n')[0]}`);
+                await ctx.close().catch(() => {});
+                ctx = await makeContext(browser, job.viewport); contexts.set(job.viewport.name, ctx);
+                continue;
+              }
+              failures.push({ url: job.url, viewport: job.viewport.name, error });
+              log(`Failed ${job.id}: ${error.split('\n')[0]}`);
+              break;
+            }
           }
         }
       } finally { await Promise.all([...contexts.values()].map(ctx => ctx.close())); }
