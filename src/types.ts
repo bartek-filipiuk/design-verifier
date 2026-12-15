@@ -17,6 +17,8 @@ export interface ElementData {
   targetBox?: Box;
   inputType?: string;
   imageSrc?: string;
+  /** Paints a picture of its own: a CSS background image or a direct inline <svg> of at least 48×48px. */
+  graphic?: boolean;
 }
 /** A wrapped prose block measured for line length, including text inside closed <details>. */
 export interface TextBlock {

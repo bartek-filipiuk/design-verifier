@@ -1,7 +1,16 @@
 import type { Config, ElementData, Evidence, Finding, Snapshot } from './types.js';
 
 type Emit = (key: string, finding: Omit<Finding, 'id' | 'evidence'>, evidence: Evidence[]) => void;
-const MEDIA = new Set(['img', 'video', 'picture', 'svg', 'iframe', 'canvas']);
+const MEDIA = new Set(['img', 'video', 'picture', 'iframe', 'canvas']);
+/** The media an item shows: itself, or the single media child of a picture/a/figure wrapper (an inline <img> in <picture> leaves the picture box short). */
+function mediaOf(e: ElementData, kids: Map<string, ElementData[]>, depth = 0): ElementData | undefined {
+  if (MEDIA.has(e.tag) && e.tag !== 'picture' && e.box.height >= 64) return e;
+  const children = (kids.get(e.selector) ?? []).filter(c => !c.positioned);
+  if (depth >= 3 || !['picture', 'a', 'figure', 'div', 'span'].includes(e.tag)) return undefined;
+  const media = children.filter(c => MEDIA.has(c.tag) || ['picture', 'a', 'figure'].includes(c.tag));
+  if (media.length !== 1 || children.filter(c => c.textRects.length > 0).length > 0 && e.tag !== 'figure') return undefined;
+  return mediaOf(media[0]!, kids, depth + 1);
+}
 const spread = (values: number[]) => Math.max(...values) - Math.min(...values);
 const px = (v?: string) => Number.parseFloat(v ?? '') || 0;
 /** A last child that reads as a card footer: an action, a <footer>, or a block set off by a rule or background. */
@@ -44,8 +53,10 @@ export function analyzePeerColumns(snapshots: Snapshot[], config: Config, emit: 
           const depth = Math.min(...columns.map(c => c.length));
           let mediaOffset = false;
           for (let i = 0; i < depth; i++) {
-            const items = columns.map(c => c[i]!);
-            if (!items.every(e => MEDIA.has(e.tag) && e.box.height >= 64) || spread(items.map(e => e.box.height)) > tolerance) continue;
+            const resolved = columns.map(c => mediaOf(c[i]!, kids));
+            if (resolved.some(e => !e)) continue;
+            const items = resolved as ElementData[];
+            if (spread(items.map(e => e.box.height)) > tolerance) continue;
             const delta = spread(items.map(e => e.box.y));
             if (delta <= tolerance) continue;
             mediaOffset = true;

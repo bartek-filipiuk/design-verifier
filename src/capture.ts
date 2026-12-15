@@ -9,15 +9,20 @@ const require = createRequire(import.meta.url);
 // Network errors raised by the local browser or machine, not by the audited site.
 const LOCAL_NET_ERROR = /net::ERR_(INSUFFICIENT_RESOURCES|NETWORK_IO_SUSPENDED|NETWORK_CHANGED|INTERNET_DISCONNECTED|OUT_OF_MEMORY)\b/;
 
-/** Clears broken-image flags caused by local request failures and returns capture warnings for them. */
-export function excuseLocalImageFailures(elements: Pick<ElementData, 'brokenImage' | 'imageSrc'>[], failedRequests: string[]): string[] {
+export const isLocalNetError = (errorText: string | undefined) => LOCAL_NET_ERROR.test(errorText ?? '');
+
+/**
+ * Clears broken-image flags whose exact image URL failed on this machine, and returns capture warnings.
+ * `localFailures` maps full request URL to the local network error; it is separate from the capped,
+ * display-only failedRequests list, so a burst of local failures is still matched completely.
+ */
+export function excuseLocalImageFailures(elements: Pick<ElementData, 'brokenImage' | 'imageSrc'>[], localFailures: Map<string, string>): string[] {
   const warnings: string[] = [];
   for (const e of elements) {
-    if (!e.brokenImage || !e.imageSrc) continue;
-    const failure = failedRequests.find(r => r.includes(` ${e.imageSrc}: `) && LOCAL_NET_ERROR.test(r));
-    if (!failure) continue;
+    const error = e.brokenImage && e.imageSrc ? localFailures.get(e.imageSrc) : undefined;
+    if (!error) continue;
     e.brokenImage = false;
-    warnings.push(`Image request failed on this machine, not on the site (${failure.match(LOCAL_NET_ERROR)![0]}); broken-image not reported for ${e.imageSrc}`);
+    if (warnings.length < 20) warnings.push(`Image request failed on this machine, not on the site (${error.match(LOCAL_NET_ERROR)?.[0] ?? error}); broken-image not reported for ${e.imageSrc}`);
   }
   return warnings;
 }
@@ -30,7 +35,12 @@ export async function capture(context: BrowserContext, url: string, viewport: Vi
   const started = Date.now(), page = await context.newPage();
   const warnings: string[] = [], consoleErrors: string[] = [], failedRequests: string[] = [];
   page.on('pageerror', e => { if (consoleErrors.length < 20) consoleErrors.push(e.message.slice(0, 400)); });
-  page.on('requestfailed', r => { if (failedRequests.length < 20) failedRequests.push(`${r.method()} ${r.url().split('?')[0]}: ${r.failure()?.errorText}`); });
+  const localFailures = new Map<string, string>();
+  page.on('requestfailed', r => {
+    const errorText = r.failure()?.errorText;
+    if (failedRequests.length < 20) failedRequests.push(`${r.method()} ${r.url().split('?')[0]}: ${errorText}`);
+    if (isLocalNetError(errorText) && localFailures.size < 5000) localFailures.set(r.url(), errorText!);
+  });
   page.on('dialog', dialog => { void dialog.dismiss(); });
   try {
     await page.addInitScript(() => {
@@ -54,7 +64,7 @@ export async function capture(context: BrowserContext, url: string, viewport: Vi
     // Validate user selectors before measurement instead of silently ignoring a bad config.
     await page.evaluate(selectors => { for (const s of selectors) document.querySelector(s); }, config.ignoreSelectors);
     const dom = await page.evaluate(collectDOM, { maxElements: config.maxElements, ignoreSelectors: config.ignoreSelectors });
-    warnings.push(...excuseLocalImageFailures(dom.elements, failedRequests));
+    warnings.push(...excuseLocalImageFailures(dom.elements, localFailures));
     if (dom.truncated) warnings.push(`DOM truncated: ${dom.totalElements} visible elements, measured ${dom.elements.length}`);
     if (dom.documentHeight > config.maxScrollHeight) warnings.push(`Screenshot/scroll capped at ${config.maxScrollHeight}px; geometry still covers the measured DOM`);
     const screenshot = `screenshots/${id}.jpg`, screenshotHeight = Math.min(dom.documentHeight, config.maxScrollHeight);

@@ -65,7 +65,10 @@ export function collectDOM(options: Pick<Config, 'maxElements' | 'ignoreSelector
       scrollContainer, positioned, textRects: rects,
       brokenImage: el instanceof HTMLImageElement && el.complete && el.naturalWidth === 0 && !!el.currentSrc,
       imageLoaded: el instanceof HTMLImageElement && el.complete && el.naturalWidth > 0,
-      imageSrc: el instanceof HTMLImageElement && el.currentSrc ? el.currentSrc.split('?')[0] : undefined,
+      // Full URL: query strings distinguish images (/_next/image?url=…). data:/blob: cannot fail on the network.
+      imageSrc: el instanceof HTMLImageElement && /^https?:/.test(el.currentSrc) ? el.currentSrc : undefined,
+      // Inline SVG is not collected as an element; record it (and background art) on its parent.
+      graphic: s.backgroundImage !== 'none' || [...el.children].some(c => { if (!(c instanceof SVGSVGElement)) return false; const b = c.getBoundingClientRect(); return b.width >= 48 && b.height >= 48; }),
     });
   }
   // Line length: a separate bounded pass, so text in closed <details> (skipped above) is measured
@@ -77,10 +80,16 @@ export function collectDOM(options: Pick<Config, 'maxElements' | 'ignoreSelector
     if (el.querySelector('p, li, ul, ol, dl, dd, div, table, pre, blockquote') || el.closest('nav, header, footer, pre, code, table, dialog, [role=dialog], [role=navigation]')) continue;
     const closed = el.closest('summary') ? null : el.closest('details:not([open])');
     if (!closed && !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
-    let overlay = false;
-    for (let a: Element | null = el; a && a !== document.body; a = a.parentElement) if (['fixed', 'absolute', 'sticky'].includes(css(a).position)) { overlay = true; break; }
-    if (overlay) continue;
-    const text = (el.textContent ?? '').replace(/\s+/g, ' ').trim();
+    // Flex/grid items and multi-column flow put separate fragments side by side on one "line".
+    if (/(flex|grid)$/.test(css(el).display)) continue;
+    let skip = false;
+    for (let a: Element | null = el; a && a !== document.body; a = a.parentElement) {
+      const as = css(a);
+      if (['fixed', 'absolute', 'sticky'].includes(as.position) || (as.columnCount !== 'auto' && as.columnCount !== '1') || as.columnWidth !== 'auto') { skip = true; break; }
+    }
+    if (skip) continue;
+    // Rendered text only: display:none variants inside the block are not on screen (closed <details> falls back to textContent).
+    const text = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
     if (text.length < 40) continue;
     const range = document.createRange(); range.selectNodeContents(el);
     const lines: { top: number; left: number; right: number }[] = [];

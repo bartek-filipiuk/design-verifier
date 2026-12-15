@@ -9,22 +9,28 @@ import { validateConfig } from '../dist/config.js';
 
 const prose = 'Pracujesz z agentem AI, briefem i dwoma narzędziami uruchamianymi z terminala. Każdy krok jest pokazany tak, żebyś mógł go powtórzyć na swoim projekcie i u klienta.';
 
-test('text-line-length flags long prose (also in closed <details>), groups it per container and ignores narrow, overlay and nav text', { timeout: 60000 }, async () => {
+test('text-line-length: one finding per page and container with the worst severity; rendered prose only', { timeout: 90000 }, async () => {
   const server = createServer((_req, res) => {
     res.setHeader('content-type', 'text/html');
     res.end(`<!doctype html><html lang="pl"><head><title>Measure</title><style>
-      body{margin:0;font:18px/1.5 Arial} main{padding:0 40px} section{max-width:1200px}
-      .narrow p{max-width:36em} .consent{position:fixed;bottom:0;left:0;right:0;font-size:13px}
-      nav p{font-size:13px}
+      body{margin:0;font:18px/1.5 Arial} main{padding:0 40px} section{max-width:1200px;margin:32px 0}
+      #narrow p{max-width:36em} #mid{max-width:820px} #cols{column-count:2;column-gap:40px} #flexlist li{display:flex;gap:24px}
+      .abs{position:absolute;left:0;right:0;top:2600px} .sticky{position:sticky;top:0}
+      .consent{position:fixed;bottom:0;left:0;right:0;font-size:13px} nav p{font-size:13px}
     </style></head><body>
       <nav><p>${prose} ${prose}</p></nav>
       <main>
-        <section class="wide"><h2>Wide</h2><p>${prose} ${prose}</p><p>${prose} ${prose} ${prose}</p></section>
-        <section class="faq"><h2>FAQ</h2>
+        <section id="wide"><h2>Wide</h2><p>${prose} ${prose}</p><p>${prose} ${prose} ${prose}</p></section>
+        <section id="faq"><h2>FAQ</h2>
           <details><summary>Pytanie 1</summary><p>${prose} ${prose}</p></details>
           <details><summary>Pytanie 2</summary><p>${prose} ${prose}</p></details>
         </section>
-        <section class="narrow"><h2>Narrow</h2><p>${prose} ${prose} ${prose}</p></section>
+        <section id="mid"><h2>Mid</h2><p>${prose} ${prose}</p></section>
+        <section id="narrow"><h2>Narrow</h2><p>${prose} ${prose} ${prose}</p></section>
+        <section id="hidden"><h2>Hidden variant</h2><p style="max-width:620px">${prose}<span style="display:none"> ${prose} ${prose} ${prose} ${prose}</span></p></section>
+        <section id="cols"><h2>Columns</h2><p>${prose} ${prose} ${prose} ${prose}</p></section>
+        <section id="flexlist"><h2>Flex list</h2><ul><li><span>${prose}</span><span>${prose}</span></li></ul></section>
+        <section id="overlays"><p class="sticky">${prose} ${prose} ${prose}</p><p class="abs">${prose} ${prose} ${prose}</p></section>
       </main>
       <div class="consent"><p>${prose} ${prose} ${prose}</p></div>
     </body></html>`);
@@ -33,25 +39,29 @@ test('text-line-length flags long prose (also in closed <details>), groups it pe
   const root = await mkdtemp(path.join(tmpdir(), 'design-verifier-measure-'));
   try {
     const target = `http://127.0.0.1:${(server.address() as { port: number }).port}/`;
-    const config = validateConfig({ maxPages: 1, settleMs: 0, axe: false, sitemap: false, viewports: [{ name: 'desktop', width: 1440, height: 900 }, { name: 'mobile', width: 390, height: 844 }] });
+    const config = validateConfig({ maxPages: 1, settleMs: 0, axe: false, sitemap: false, viewports: [
+      { name: 'desktop', width: 1440, height: 900 }, { name: 'tablet', width: 900, height: 900 }, { name: 'mobile', width: 390, height: 844 }] });
     const report = await audit(target, config, path.join(root, 'run'), () => {});
     assert.equal(report.failures.length, 0, JSON.stringify(report.failures));
     const fs = report.findings.filter(f => f.rule === 'text-line-length');
-    const containers = fs.flatMap(f => f.evidence.map(e => e.selector));
-    assert.equal(fs.length, 2, JSON.stringify(fs.map(f => f.evidence.map(e => e.actual)), null, 1));
-    assert.ok(fs.every(f => f.severity === 'P2' && f.confidence === 'medium'));
-    const wide = fs.find(f => f.evidence.length === 2 && f.evidence.every(e => !e.actual.includes('closed')))!;
-    const faq = fs.find(f => f.evidence.every(e => e.actual.includes('inside a closed <details>')))!;
-    assert.ok(wide, 'both wide paragraphs in one finding'); assert.ok(faq, 'closed FAQ answers measured');
-    assert.equal(faq.evidence.length, 2);
-    for (const e of [...wide.evidence, ...faq.evidence]) {
-      const cpl = Number(e.actual.match(/cpl=(\d+)/)![1]);
-      assert.ok(cpl > 110 && cpl < 160, e.actual);
-      assert.match(e.viewport, /^desktop/);
-    }
-    assert.ok(!containers.some(s => s.includes('nav')), 'nav text ignored');
-    const narrow = report.snapshots.find(s => s.viewport.name === 'desktop')!.textBlocks!.find(b => b.container.includes('nth-of-type(3)'))!;
-    assert.ok(narrow && narrow.cpl <= 90, JSON.stringify(narrow));
-    assert.ok(!report.snapshots.some(s => s.textBlocks!.some(b => b.text.startsWith(prose.slice(0, 20)) && b.fontSize === '13px')), 'overlay and nav text are not collected');
+    const summary = JSON.stringify(fs.map(f => [f.severity, f.evidence.map(e => `${e.viewport.split(' ')[0]} ${e.selector} ${e.actual.slice(0, 40)}`)]), null, 1);
+    const byId = (id: string) => fs.filter(f => f.evidence.every(e => e.selector.startsWith(`#${id} `)));
+    assert.equal(fs.length, 3, summary);
+    // Wide: P2 at desktop (~139) and a P3 band at tablet (~95) merge into one P2 finding.
+    const [wide] = byId('wide');
+    assert.ok(wide && wide.severity === 'P2', summary);
+    assert.deepEqual([...new Set(wide.evidence.map(e => e.viewport.split(' ')[0]))].sort(), ['desktop', 'tablet'], summary);
+    const [faq] = byId('faq');
+    assert.ok(faq && faq.evidence.every(e => e.actual.includes('inside a closed <details>')), summary);
+    const [mid] = byId('mid');
+    assert.ok(mid && mid.severity === 'P3', summary);
+    const midCpl = Number(mid.evidence[0]!.actual.match(/cpl=(\d+)/)![1]);
+    assert.ok(midCpl > 90 && midCpl <= 110, String(midCpl));
+    for (const id of ['narrow', 'hidden', 'cols', 'flexlist', 'overlays']) assert.equal(byId(id).length, 0, `${id}: ${summary}`);
+    const desktop = report.snapshots.find(s => s.viewport.name === 'desktop')!.textBlocks!;
+    const hidden = desktop.find(b => b.selector.startsWith('#hidden'))!;
+    assert.ok(hidden && hidden.cpl <= 90 && !hidden.text.includes(prose.slice(0, 30) + ' ' + prose.slice(0, 10)), JSON.stringify(hidden));
+    assert.ok(!desktop.some(b => /^#(cols|flexlist|overlays)/.test(b.selector)), 'multicol, flex items and overlays are not measured');
+    assert.ok(!desktop.some(b => b.fontSize === '13px'), 'fixed banner and nav text are not measured');
   } finally { server.close(); await rm(root, { recursive: true, force: true }); }
 });

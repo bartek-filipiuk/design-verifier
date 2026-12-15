@@ -76,7 +76,8 @@ export function analyzeSectionColumns(snapshots: Snapshot[], config: Config, emi
   }
 }
 
-const MEDIA_OR_CONTROL = new Set(['img', 'picture', 'video', 'svg', 'iframe', 'canvas', 'form', 'input', 'select', 'textarea', 'button']);
+// Inline <svg> is not an HTMLElement and is never collected; it arrives as ElementData.graphic on its parent.
+const MEDIA_OR_CONTROL = new Set(['img', 'picture', 'video', 'iframe', 'canvas', 'form', 'input', 'select', 'textarea', 'button']);
 
 /**
  * A side-by-side split where one column holds only a heading and the other runs far longer leaves a
@@ -111,6 +112,8 @@ export function analyzeHeadingOnlyColumns(snapshots: Snapshot[], config: Config,
     for (const frame of s.elements) {
       if (!['grid', 'flex'].includes(frame.styles.display ?? '') || frame.box.height < 240 || unsafe(frame)) continue;
       if (frame.styles.display === 'flex' && !['row', ''].includes(frame.styles.flexDirection ?? '')) continue;
+      // A heading centred beside its sibling is a deliberate composition (feature, hero), not a leftover column.
+      if (['center', 'safe center'].includes(frame.styles.alignItems ?? '')) continue;
       if (!ancestors(frame).some(e => e.tag === 'main' || e.role === 'main')) continue;
       const columns = (kids.get(frame.selector) ?? []).filter(e => !e.positioned).sort((a, b) => a.box.x - b.box.x);
       if (columns.length !== 2) continue;
@@ -122,9 +125,11 @@ export function analyzeHeadingOnlyColumns(snapshots: Snapshot[], config: Config,
       const column = columns[short]!, all = [column, ...inside[short]!];
       const text = all.filter(e => e.textRects.length > 0);
       const headingOnly = text.length > 0 && text.every(e => ancestors(e).some(a => /^h[1-4]$/.test(a.tag))) &&
-        !all.some(e => e !== column && (MEDIA_OR_CONTROL.has(e.tag) || e.interactive || e.styles.position === 'sticky'));
+        !all.some(e => e.graphic || (e !== column && (MEDIA_OR_CONTROL.has(e.tag) || e.interactive || e.styles.position === 'sticky')));
+      // The sibling must be running copy, not one picture: count its text-bearing elements.
+      const siblingText = [columns[tall]!, ...inside[tall]!].filter(e => e.textRects.length > 0).length;
       const empty = heights[tall]! - heights[short]!;
-      if (!headingOnly || heights[short]! > heights[tall]! * 0.4 || empty < 200) continue;
+      if (!headingOnly || siblingText < 3 || heights[short]! > heights[tall]! * 0.4 || empty < 200) continue;
       const heading = text[0]!;
       emit(`${s.requestedUrl}:${frame.selector}`, {
         rule: 'heading-only-column', title: 'A heading sits alone in a column beside much longer content', severity: 'P3', confidence: 'medium', category: 'Layout balance',

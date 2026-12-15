@@ -11,6 +11,26 @@ import type { AuditReport, Config, Failure, Snapshot } from './types.js';
 /** Renderer crashes are environment failures (memory, GPU), not properties of the page; they deserve one retry. */
 export const isCrash = (message: string) => /Page crashed|Target crashed|Target page, context or browser has been closed|Unable to capture screenshot/i.test(message);
 
+/**
+ * Runs one capture in `ctx` (opening one if needed), retrying once in a fresh context after a crash.
+ * Never throws: when the browser itself is gone, the failure is returned so the report is still written.
+ */
+export async function runWithRetry<C>(ctx: C | undefined, open: () => Promise<C>, close: (ctx: C) => Promise<void>, run: (ctx: C) => Promise<void>, onRetry: (error: string) => void): Promise<{ ctx?: C; error?: string }> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      ctx ??= await open();
+      await run(ctx);
+      return { ctx };
+    } catch (e) {
+      const error = e instanceof Error ? e.message : String(e);
+      if (attempt > 1 || !isCrash(error)) return { ctx, error };
+      onRetry(error);
+      if (ctx) await close(ctx).catch(() => {});
+      ctx = undefined;
+    }
+  }
+}
+
 export async function audit(target: string, config: Config, output: string, log: (message: string) => void = console.log): Promise<AuditReport> {
   const started = Date.now(), snapshots: Snapshot[] = [], failures: Failure[] = [];
   // Exclusive creation prevents accidentally mixing old screenshots/findings into a new run.
@@ -34,30 +54,19 @@ export async function audit(target: string, config: Config, output: string, log:
       try {
         while (index < jobs.length) {
           const job = jobs[index++]!;
-          let ctx = contexts.get(job.viewport.name);
-          if (!ctx) { ctx = await makeContext(browser, job.viewport); contexts.set(job.viewport.name, ctx); }
           log(`Capture ${job.id}: ${job.url}`);
-          for (let attempt = 1; ; attempt++) {
-            try {
-              const snapshot = await capture(ctx, job.url, job.viewport, job.id, output, config);
-              snapshots.push(snapshot);
-              await writeFile(path.join(output, 'snapshots', `${snapshot.id}.json`), JSON.stringify(snapshot, null, 2));
-              break;
-            } catch (e) {
-              const error = e instanceof Error ? e.message : String(e);
-              if (attempt === 1 && isCrash(error)) {
-                log(`Retry ${job.id} in a fresh context after: ${error.split('\n')[0]}`);
-                await ctx.close().catch(() => {});
-                ctx = await makeContext(browser, job.viewport); contexts.set(job.viewport.name, ctx);
-                continue;
-              }
-              failures.push({ url: job.url, viewport: job.viewport.name, error });
-              log(`Failed ${job.id}: ${error.split('\n')[0]}`);
-              break;
-            }
+          const result = await runWithRetry(contexts.get(job.viewport.name), () => makeContext(browser, job.viewport), ctx => ctx.close(), async ctx => {
+            const snapshot = await capture(ctx, job.url, job.viewport, job.id, output, config);
+            await writeFile(path.join(output, 'snapshots', `${snapshot.id}.json`), JSON.stringify(snapshot, null, 2));
+            snapshots.push(snapshot);
+          }, error => log(`Retry ${job.id} in a fresh context after: ${error.split('\n')[0]}`));
+          if (result.ctx) contexts.set(job.viewport.name, result.ctx); else contexts.delete(job.viewport.name);
+          if (result.error) {
+            failures.push({ url: job.url, viewport: job.viewport.name, error: result.error });
+            log(`Failed ${job.id}: ${result.error.split('\n')[0]}`);
           }
         }
-      } finally { await Promise.all([...contexts.values()].map(ctx => ctx.close())); }
+      } finally { await Promise.all([...contexts.values()].map(ctx => ctx.close().catch(() => {}))); }
     }));
     snapshots.sort((a, b) => a.id.localeCompare(b.id));
     const analysisStarted = performance.now();
