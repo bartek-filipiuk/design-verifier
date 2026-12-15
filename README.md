@@ -24,6 +24,10 @@ Give it a URL. It opens representative pages with Playwright, measures their lay
 | Does the layout hold up on mobile? | Horizontal overflow, clipped or overlapping text, broken loaded images and target comfort |
 | Are shared components consistent between pages? | Shared navigation styles, plus an inventory of observed typography, colors and spacing |
 
+Section-heading alignment also looks **inside** nested containers: equal full-width sections can still put their text on different rails. It reports the actual text-start coordinates and the shared reference edge.
+
+Internal column checks also compare two-column sections that share outer margins: different column proportions or gutters can shift the text beside photos, CTAs and FAQs. The report shows both coordinates, the pixel difference and dashed red projection lines; neither section is assumed correct.
+
 Selected axe-core accessibility checks complement the geometry checks. Findings include DOM selectors, measured values, screenshots, confidence, a suggested fix and acceptance criteria. **Medium-confidence findings need review:** an intentional variant can be geometrically different.
 
 ## Quick start

@@ -47,6 +47,8 @@ Output directories must be new: an existing directory is refused to prevent mixi
 | `repeated-style-drift` | Dominant sibling padding, font size, radius or gap differs from a minority | Review |
 | `repeated-row-alignment` | Repeated row items have inconsistent top edges | Review |
 | `spacing-rhythm` | Repeated vertical siblings have an outlier gap | Review |
+| `section-content-alignment` | Leading headings in equivalent section containers use different text-start edges, including nested padding | Review / P2 |
+| `section-column-alignment` | Internal right-column starts shift between two sections with matching outer content edges; measured pair lines and gutter values | Review / P2 |
 | `section-edge-alignment` | Main sections deviate from the repeated content edge | Review |
 | `control-text-centering` | Explicitly centered, icon-free button label is offset | Review |
 | `control-label-alignment` | Centered toolbar hit areas have uneven single-line label midpoints | Review |
@@ -77,6 +79,51 @@ npm run report -- reports/my-run --columns 12 --gutter 24
 ```
 
 Existing `REPORT.html` or `AGENT-REPORT.md` files are refused to preserve exports. Each JPEG is embedded once; SVG vector templates reuse the selected image at display time. Notes include every occurrence, selectors, actual/expected values, confidence, recommendations and acceptance criteria. `AGENT-REPORT.md` links to captures inside the companion HTML; raw DOM JSON is optional for that handoff. Capture warnings and failed pages remain visible. A hypothetical grid is not proof of Bootstrap usage or an automatic defect.
+
+## Leading text alignment across sections
+
+`section-content-alignment` compares the first unambiguous H1/H2 of independent semantic
+sections under main. Each section gets one vote, even through `display: contents` wrappers.
+At least three comparable section containers and a 60% majority (at least two) are required.
+A heading at x=128px against peers at x=64px is reported as a 64px offset, even when every
+section/background spans the full viewport. Evidence includes the heading crop, reference
+headings and nested left-padding values. The first crop focuses on the outlier.
+
+Centered/right-aligned/RTL headings, right-hand columns, positioned/transformed content,
+ambiguous grids of card headings and differently sized outer containers are excluded.
+Centered narrow prose and small bordered callouts do not establish the page's text rail.
+This is a review candidate: same-width intentionally inset sections may still be flagged.
+It measures heading content-box starts, not individual glyph shapes; it needs semantic
+section/region boundaries and does not infer intent from arbitrary div-only layouts.
+
+## Internal columns across sections
+
+`section-column-alignment` compares consecutive eligible two-column grid/flex layouts
+inside independent semantic sections under the same main landmark. Their outer left/right
+content edges must agree within `alignmentTolerance`. A difference in right-column start
+is a P2 review candidate even if only two sections are present: this rule does not infer a
+majority or decide which section is correct. It can catch photo/copy columns and CTA/FAQ
+columns with different proportions or gutters, even when wrappers are transparent.
+
+Evidence includes both column selectors and boxes, x-coordinates, signed offset, left-column
+width, measured gutter, section and layout selectors. Plain-English notes give the absolute
+difference and recommend a shared column template/gutter or intentional spans. The alignment
+SVG projects both measured lines through the two sections in dashed red. These lines are
+separate from the three-anchor repeated rails and from the hypothetical 12-column overlay.
+
+Only substantial two-child grid/flex layouts are eligible (frame height >=160px, each column
+>=22% of frame width and >=80px high, frame/section >=60% of main width, gutter <=18%,
+vertical column overlap >=50%). Each independent section supplies at most one unambiguous
+outer split. Different outer widths, sidebar/navigation roles, positioned/transformed/RTL
+ancestors, overlapping sections and stacked mobile layouts are skipped. Data is reused from
+the existing capture: at most 128 candidate splits and 40 ancestry levels; only consecutive
+eligible pairs are compared, with no all-element pairwise search or additional browser calls.
+
+Different editorial ratios can legitimately be reported. Review both crops and the alignment
+overlay; keep a documented intentional variant if appropriate. Do not center or offset a
+heading alone to conceal a different grid. More than two columns, div-only page sections,
+CSS layouts with missing structural wrappers and inner text padding inside an otherwise
+aligned column are outside this rule's scope.
 
 ## Shared layout relationships
 

@@ -55,3 +55,19 @@ Download the HTML or open it from your local clone. The report is a browser docu
 ## I need help debugging
 
 Include tool version, Node/OS, effective config, exit code, expected vs actual behavior and a minimal fixture. Avoid posting full production snapshots containing private data. [CONTRIBUTING.md](../CONTRIBUTING.md) describes a useful bug report.
+
+## Section backgrounds align, but their headings do not
+
+Use `section-content-alignment`: it checks leading text edges inside transparent/nested
+wrappers separately from section outlines. The report names the heading, its x-coordinate,
+the repeated reference edge and the offset. Inspect cumulative padding on the content
+wrapper before changing the heading alone. Two sections alone cannot establish a majority.
+
+## The outside edges align, but photo/copy or CTA/FAQ columns do not
+
+Use `section-column-alignment`. It compares internal column starts in eligible two-column
+sections, including pairs with no majority rail. Read both x-coordinates, gutter values and
+the dashed red lines in the alignment overlay. Decide whether to use a common grid template
+and gutter or retain an intentional ratio variant; the earlier section is not automatically
+correct. Single-column mobile layouts do not participate. The detector needs semantic
+section/region boundaries and two substantial direct grid/flex children.

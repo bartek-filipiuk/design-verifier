@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import type { Config, ElementData, Evidence, Finding, Snapshot } from './types.js';
 import { analyzeLayout } from './layout-rules.js';
+import { analyzeSectionContent } from './section-rules.js';
+import { analyzeSectionColumns } from './column-rules.js';
 
 const px = (v: string | undefined) => Number.parseFloat(v ?? '0') || 0;
 const near = (a: number, b: number, tolerance = 2) => Math.abs(a - b) <= tolerance;
@@ -146,6 +148,8 @@ export function analyze(snapshots: Snapshot[], config: Config): Finding[] {
     }
   }
   analyzeLayout(snapshots, config, add);
+  analyzeSectionContent(snapshots, config, add);
+  analyzeSectionColumns(snapshots, config, add);
   return [...findings.values()].sort((a, b) => a.severity.localeCompare(b.severity) || a.rule.localeCompare(b.rule) || a.id.localeCompare(b.id));
 }
 

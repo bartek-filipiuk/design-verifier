@@ -109,7 +109,7 @@ export function renderGuide(s: Snapshot, findings: Finding[], jpeg: Uint8Array, 
       const xs = rails.filter(r => r.kind === kind).map(r => r.x).join(', ') || 'none with 3 independent matches';
       lines.push(`<text x="12" y="${65 + i * 19}" font-family="monospace" font-size="${font}" fill="${colors[kind]}">${labels[kind]}: ${xml(xs)}</text>`);
     }
-    lines.push(`<text x="12" y="125" font-family="sans-serif" font-size="${font}" fill="#b42318">Red boxes: layout review candidates in the report.</text>`);
+    lines.push(`<text x="12" y="125" font-family="sans-serif" font-size="${font}" fill="#b42318">Red boxes / dashed column lines: review candidates.</text>`);
   }
   lines.push(`<image x="0" y="${header}" width="${width}" height="${height}" href="data:image/jpeg;base64,${Buffer.from(jpeg).toString('base64')}"/>`, `<svg x="0" y="${header}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" overflow="hidden">`);
   if (grid) {
@@ -118,6 +118,21 @@ export function renderGuide(s: Snapshot, findings: Finding[], jpeg: Uint8Array, 
     }
   } else {
     for (const r of rails) lines.push(`<line x1="${r.x}" y1="0" x2="${r.x}" y2="${height}" stroke="${colors[r.kind]}" stroke-width="1.5" ${r.kind === 'center' ? 'stroke-dasharray="8 5"' : r.kind === 'content' ? 'stroke-dasharray="3 4"' : ''}><title>${xml(`${r.kind} x=${r.x}px; ${r.selectors.length} independent elements`)}</title></line>`);
+    // Pairwise column candidates need only two independent sections, so they are
+    // distinct from the repeated (three-vote) inferred rails above.
+    for (const f of findings.filter(f => f.rule === 'section-column-alignment')) {
+      const pair = f.evidence.filter(e => e.snapshot === `snapshots/${s.id}.json` && e.box);
+      if (pair.length !== 2) continue;
+      const boxes = pair.map(e => visibleEvidenceBox(s, e.selector, e.box!));
+      if (boxes.some(b => !b)) continue;
+      const top = Math.max(0, Math.min(...boxes.map(b => b!.y)));
+      const bottom = Math.min(height, Math.max(...boxes.map(b => b!.y + b!.height)));
+      for (const e of pair) {
+        const x = Number(e.actual.match(/column-left=(-?[\d.]+)/)?.[1]);
+        if (!Number.isFinite(x) || x < 0 || x > width) continue;
+        lines.push(`<line data-column-finding="${xml(f.id)}" x1="${x}" y1="${top}" x2="${x}" y2="${bottom}" stroke="#b42318" stroke-width="2" stroke-dasharray="10 5"><title>${xml(`${f.id}: measured right-column edge x=${x}px; review both sections, neither is a baseline`)}</title></line>`);
+      }
+    }
     const boxes = new Map<string, { box: Box; ids: Set<string> }>();
     for (const f of findings.filter(f => ['Alignment', 'Layout consistency', 'Spacing', 'Form layout'].includes(f.category) || f.rule === 'control-height-consistency')) for (const e of f.evidence) {
       if (e.snapshot !== `snapshots/${s.id}.json` || !e.box || e.actual.startsWith('Matching reference') || e.box.y >= height) continue;
@@ -151,6 +166,7 @@ export async function writeGuides(report: AuditReport, output: string, options: 
   await writeFile(path.join(output, 'GUIDES.md'), ['# Alignment guides', '',
     'Open an SVG in a browser to zoom without losing line precision. The original screenshot is embedded; no network access is needed. Green = repeated outer edges, blue dashed = centers, purple dotted = content edges. Red boxes refer to layout review candidates in REPORT.md; hover a box in the SVG to see selector/finding IDs.', '',
     'Lines require at least three independent elements at the same coordinate within the configured tolerance. Nested wrappers do not count as separate votes. They show observed alignment, not a detected framework or proof that every item must align. Up to 18 strongest guides are shown. Coordinates remain in original CSS pixels; the visual legend adds 140px above the image.', '',
+    'Dashed red lines join the two measured right-column starts in a section-column-alignment finding. They span the compared sections and expose internal rail shifts; they do not prescribe either coordinate as correct. Hover for the coordinate and finding ID.', '',
     'Optional column overlays are hypothetical reference grids. Bounds use the widest panel in a width/axis finding, otherwise the main content box, otherwise the viewport. They do not establish that the page uses Bootstrap or a 12-column system. No off-grid finding is emitted from a hypothetical grid.', '',
     'Red boxes are clipped to observed scroll/overflow ancestor bounds and the screenshot extent. They mark evidence regions, not necessarily defective individual elements: a finding may include baseline peers. Existing overlays, sticky content and complex CSS clipping still need visual interpretation.', '',
     '| Capture | Measured guides | Optional column reference |', '| --- | --- | --- |',

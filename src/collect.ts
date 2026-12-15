@@ -29,7 +29,8 @@ export function collectDOM(options: Pick<Config, 'maxElements' | 'ignoreSelector
     if (r.bottom < -10 || r.right < 0) continue;
     visible++;
     if (elements.length >= options.maxElements) continue;
-    const p = el.parentElement ?? document.body;
+    let p = el.parentElement ?? document.body;
+    while (p.parentElement && css(p).display === 'contents') p = p.parentElement;
     let scrollContainer = false, positioned = s.position === 'absolute' || s.position === 'fixed';
     for (let ancestor = el.parentElement; ancestor && ancestor !== document.documentElement; ancestor = ancestor.parentElement) {
       const as = css(ancestor);
