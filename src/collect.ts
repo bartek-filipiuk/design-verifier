@@ -128,7 +128,7 @@ export function collectDOM(options: Pick<Config, 'maxElements' | 'ignoreSelector
   for (const el of document.body.querySelectorAll('p, li, dd, blockquote')) {
     if (textBlocks.length >= 400) break;
     if (!(el instanceof HTMLElement) || options.ignoreSelectors.some(s => el.closest(s))) continue;
-    if (el.querySelector('p, li, ul, ol, dl, dd, div, table, pre, blockquote') || el.closest('nav, header, footer, pre, code, table, dialog, [role=dialog], [role=navigation]')) continue;
+    if (el.querySelector('p, li, ul, ol, dl, dd, div, table, pre, blockquote') || el.closest('nav, header, footer, pre, code, table, button, dialog, [role=button], [role=dialog], [role=navigation]')) continue;
     const closed = el.closest('summary') ? null : el.closest('details:not([open])');
     if (!closed && !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
     // Flex/grid items and multi-column flow put separate fragments side by side on one "line".
@@ -152,11 +152,39 @@ export function collectDOM(options: Pick<Config, 'maxElements' | 'ignoreSelector
     }
     if (lines.length < 2) continue;
     const widths = lines.map(l => l.right - l.left), total = widths.reduce((a, b) => a + b, 0), widest = Math.max(...widths);
+    // Squeezed columns: words stacked one per line, or split mid-word. Lines here come from word boxes, so a padded
+    // inline link does not count as an extra line; the paragraph's short last line is left out of the average.
+    let squeeze: Pick<TextBlock, 'wordLines' | 'wordsPerLine' | 'brokenWords'> = {};
+    if (lines.length >= 4 && text.length >= 60 && text.split(' ').length / lines.length < 2.5) {
+      const wordLines: { mid: number; words: number }[] = [];
+      let brokenWords = 0, checked = 0;
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      const rectsOf = (node: Node, start: number, length: number) => {
+        const range = document.createRange(); range.setStart(node, start); range.setEnd(node, start + length);
+        return [...range.getClientRects()].filter(r => r.width > 0 && r.height > 0);
+      };
+      const spansLines = (rects: DOMRect[]) => rects.some(r => Math.abs(r.top - rects[0]!.top) >= rects[0]!.height / 2);
+      for (let node = walker.nextNode(); node && checked < 400; node = walker.nextNode()) {
+        for (const m of (node.textContent ?? '').matchAll(/\S+/g)) {
+          if (++checked > 400) break;
+          const rects = rectsOf(node, m.index, m[0].length);
+          if (!rects.length) continue;
+          const mid = rects[0]!.top + rects[0]!.height / 2, line = wordLines.find(l => Math.abs(l.mid - mid) < rects[0]!.height / 2);
+          if (line) line.words++; else wordLines.push({ mid, words: 1 });
+          // Hyphens, dashes and slashes are ordinary break opportunities, not a word broken mid-word.
+          if (spansLines(rects) && [...m[0].matchAll(/[^\-\u2010-\u2014/]+/g)].some(part => spansLines(rectsOf(node!, m.index + part.index, part[0].length)))) brokenWords++;
+        }
+      }
+      wordLines.sort((a, b) => a.mid - b.mid);
+      const words = wordLines.reduce((sum, l) => sum + l.words, 0), last = wordLines.at(-1)?.words ?? 0;
+      if (wordLines.length >= 2) squeeze = { wordLines: wordLines.length, wordsPerLine: Math.round((words - last) / (wordLines.length - 1) * 100) / 100, brokenWords };
+    }
     const summary = closed?.querySelector('summary');
     textBlocks.push({
       selector: selector(el), container: selector(el.closest('section, article, aside, main, [role=main]') ?? document.body),
       box: box((summary ?? el).getBoundingClientRect()), cpl: Math.round(widest / (total / text.length)), lines: lines.length,
       lineWidth: round(widest), fontSize: css(el).fontSize, text: text.slice(0, 80), collapsed: !!closed,
+      chars: text.length, ...squeeze,
     });
   }
   const perf = performance.getEntriesByType('resource') as PerformanceResourceTiming[];
