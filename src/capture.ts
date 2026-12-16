@@ -64,16 +64,25 @@ export async function capture(context: BrowserContext, url: string, viewport: Vi
     // Validate user selectors before measurement instead of silently ignoring a bad config.
     await page.evaluate(selectors => { for (const s of selectors) document.querySelector(s); }, config.ignoreSelectors);
     // Captures run with reduced motion, under which many marquees stop and would look like a static row cut off at
-    // the edge. Mark endless animations that other visitors see, then measure in the reduced-motion state.
+    // the edge. Mark endless animations that other visitors see, then, in the reduced-motion state that is measured,
+    // any animation still in flight (an element sliding in). A finite animation that runs only without reduced
+    // motion has ended in its real place by then and is not marked.
     const frames = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-    await page.emulateMedia({ reducedMotion: 'no-preference' }); await frames();
-    await page.evaluate(() => {
+    const markMoving = (endlessOnly: boolean) => page.evaluate(endlessOnly => {
       for (const a of document.getAnimations()) {
-        const target = (a.effect as KeyframeEffect | null)?.target;
-        if (target && a.playState === 'running' && a.effect?.getComputedTiming().iterations === Infinity) target.setAttribute('data-dv-moving', '');
+        // Only animations that move the element itself: a pulsing badge, an animated background or a ::before glow
+        // says nothing about where the content of the element sits.
+        const effect = a.effect as KeyframeEffect | null, target = effect?.target;
+        if (!target || effect.pseudoElement || a.playState !== 'running') continue;
+        if (endlessOnly && effect.getComputedTiming().iterations !== Infinity) continue;
+        const moves = effect.getKeyframes().some(k => Object.keys(k).some(p => /^(transform|translate|left|right|insetInline(Start|End)|margin(Left|Right|InlineStart|InlineEnd))$/.test(p)));
+        if (moves) target.setAttribute('data-dv-moving', '');
       }
-    });
+    }, endlessOnly);
+    await page.emulateMedia({ reducedMotion: 'no-preference' }); await frames();
+    await markMoving(true);
     await page.emulateMedia({ reducedMotion: 'reduce' }); await frames();
+    await markMoving(false);
     const dom = await page.evaluate(collectDOM, { maxElements: config.maxElements, ignoreSelectors: config.ignoreSelectors });
     await page.evaluate(() => { for (const e of document.querySelectorAll('[data-dv-moving]')) e.removeAttribute('data-dv-moving'); });
     warnings.push(...excuseLocalImageFailures(dom.elements, localFailures));

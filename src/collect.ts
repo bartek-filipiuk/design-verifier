@@ -21,6 +21,8 @@ export function collectDOM(options: Pick<Config, 'maxElements' | 'ignoreSelector
   // overflow hidden/clip (html and body included) hides the content instead of making it reachable.
   const viewportWidth = document.documentElement.clientWidth, edge = 4;
   const beyond = (r: { left: number; right: number }) => r.right > viewportWidth + edge || r.left < -edge;
+  // Text past the edge, except text pushed wholly off the left (image replacement with text-indent: -9999px).
+  const shown = (t: DOMRect) => beyond(t) && t.right > 0;
   const clips = (value: string) => value === 'hidden' || value === 'clip';
   const rootStyle = css(document.documentElement), rootOverflow = rootStyle.overflowX === 'visible' ? css(document.body).overflowX : rootStyle.overflowX;
   // Marquees, carousel tracks and off-canvas drawers move sideways by animation or transform. capture() marks endless
@@ -45,13 +47,14 @@ export function collectDOM(options: Pick<Config, 'maxElements' | 'ignoreSelector
   const recordOffscreen = (el: HTMLElement, r: DOMRect, text: DOMRect[]) => {
     if (offscreen.length >= 24 || el.closest('[aria-hidden=true]')) return;
     // A long word or a nowrap line can leave a box that itself fits the screen.
-    const out = text.filter(beyond), left = Math.min(r.left, ...out.map(t => t.left)), right = Math.max(r.right, ...out.map(t => t.right));
+    const out = text.filter(shown), left = Math.min(r.left, ...out.map(t => t.left)), right = Math.max(r.right, ...out.map(t => t.right));
     const toRight = right > viewportWidth + edge;
     let cause: OffscreenContent['cause'] | undefined, clipper: Element | undefined, positioned = false;
     for (let a: Element | null = el; a; a = a.parentElement) {
       const as = css(a), root = a === document.body || a === document.documentElement;
       if (moving(a, as)) return;
-      if (a !== el && !root && ['auto', 'scroll'].includes(as.overflowX)) return;
+      // A local scroller keeps its content reachable, also when the element is the scroller itself (pre, code).
+      if (!root && ['auto', 'scroll'].includes(as.overflowX) && (a !== el || !beyond(r))) return;
       if (a !== el && !root && clips(as.overflowY)) {
         // Collapsed dropdowns (max-height: 0) and content below or above a clipped box are not on screen at all.
         const ab = a.getBoundingClientRect();
@@ -59,6 +62,8 @@ export function collectDOM(options: Pick<Config, 'maxElements' | 'ignoreSelector
       }
       if (!cause && clips(as.overflowX)) {
         const ab = a.getBoundingClientRect();
+        // Visually hidden text (.sr-only: a 1 px clipped box) is for screen readers, wherever the box sits.
+        if (a === el && !beyond(ab) && (ab.width <= 2 || ab.height <= 2)) return;
         // Clipped inside the screen (a card) is clipped-text territory, not content past the edge.
         if (toRight ? ab.right < viewportWidth - edge : ab.left > edge) return;
         // Ellipsis and line clamp are deliberate truncation.
@@ -83,8 +88,9 @@ export function collectDOM(options: Pick<Config, 'maxElements' | 'ignoreSelector
     // Fully off-screen positioned content is an off-canvas drawer; in-flow content pushed off-screen is not.
     if (positioned && (rootBox.left >= viewportWidth || rootBox.right <= 0)) return;
     // A whole slide beside its clipper (the next slide of a carousel before its script runs, at least half the
-    // clipper wide) is not cut, only waiting. Small items past the edge (tabs, links) stay unreachable and count.
-    if (clipper) {
+    // clipper wide) is not cut, only waiting. Small items past the edge (tabs, links) stay unreachable and count,
+    // and so does anything html or body hides: a page is not a carousel.
+    if (clipper && clipper !== document.body && clipper !== document.documentElement) {
       const cb = clipper.getBoundingClientRect();
       if ((rootBox.left >= cb.right || rootBox.right <= cb.left) && rootBox.width >= cb.width * 0.5) return;
     }
@@ -103,7 +109,7 @@ export function collectDOM(options: Pick<Config, 'maxElements' | 'ignoreSelector
     // Exclude focus-only skip links and intentionally off-canvas content.
     if (r.bottom < -10 || r.right < 0) continue;
     const ownText = ownTextRects(el);
-    if (beyond(r) || ownText.some(beyond)) recordOffscreen(el, r, ownText);
+    if (beyond(r) || ownText.some(shown)) recordOffscreen(el, r, ownText);
     visible++;
     if (elements.length >= options.maxElements) continue;
     let p = el.parentElement ?? document.body;
