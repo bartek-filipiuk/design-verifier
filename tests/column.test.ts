@@ -65,11 +65,25 @@ test('different outer containers, sidebar layouts, transformed/RTL/stacked colum
       s.elements.push(duplicate, ...s.elements.filter(e => e.parent === frame.selector).map(e => ({...structuredClone(e),selector:e.selector+'-copy',parent:duplicate.selector})));
     }
     if (variant === 'single') s.elements = s.elements.filter(e => !e.selector.startsWith('#services'));
-    // Media/body split inside a card is the card's own layout, not a column of the section.
+    // Media/body split inside a card is the card's own layout, not a column of the section. A card is an article,
+    // or a bordered or rounded filled surface repeated beside a sibling of the same kind.
     if (variant === 'article') frame.tag = 'article';
-    if (variant === 'bordered') for (const side of ['Top', 'Right', 'Bottom', 'Left']) frame.styles[`border${side}Width`] = '1px';
-    if (variant === 'filled-card') Object.assign(frame.styles, { borderRadius: '12px', backgroundColor: 'rgb(255, 250, 240)' });
+    if (variant === 'bordered' || variant === 'filled-card') {
+      if (variant === 'bordered') for (const side of ['Top', 'Right', 'Bottom', 'Left']) frame.styles[`border${side}Width`] = '1px';
+      else Object.assign(frame.styles, { borderRadius: '12px', backgroundColor: 'rgb(255, 250, 240)' });
+      s.elements.push({ ...structuredClone(frame), selector: '#second-card', box: { ...frame.box, y: frame.box.y + frame.box.height + 32 } });
+    }
     assert.equal(findings([s]).length, 0, variant);
+  }
+});
+
+test('a single bordered or rounded panel around a section\'s columns is not a card: the shift is still reported', () => {
+  for (const variant of ['bordered', 'filled']) {
+    const s = pairOnly();
+    const frame = s.elements.find(e => e.classes === 'container workshop-grid')!;
+    if (variant === 'bordered') for (const side of ['Top', 'Right', 'Bottom', 'Left']) frame.styles[`border${side}Width`] = '1px';
+    else Object.assign(frame.styles, { borderRadius: '24px', backgroundColor: 'rgb(245, 243, 255)' });
+    assert.equal(findings([s]).length, 1, variant);
   }
 });
 
@@ -113,17 +127,23 @@ test('browser capture detects a grid/flex column pair through display:contents w
   } finally {server.closeAllConnections();await new Promise<void>(r=>server.close(()=>r()));await rm(dir,{recursive:true,force:true});}
 });
 
-test('stolarnia "po": the media/body split inside a project card is not compared with section columns', { timeout: 60000 }, async () => {
+test('stolarnia "po": the media/body split inside a project card is not compared with section columns; rounded section panels still are', { timeout: 60000 }, async () => {
   const html = await readFile(new URL('./fixtures/stolarnia-po.html', import.meta.url), 'utf8');
-  const server = createServer((_req, res) => { res.setHeader('Content-Type', 'text/html'); res.end(html); });
+  const panel = await readFile(new URL('./fixtures/columns-panel.html', import.meta.url), 'utf8');
+  const server = createServer((req, res) => { res.setHeader('Content-Type', 'text/html'); res.end(req.url === '/panel' ? panel : html); });
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   const dir = await mkdtemp(path.join(tmpdir(), 'column-card-'));
   try {
     const target = `http://127.0.0.1:${(server.address() as { port: number }).port}/`;
-    const report = await audit(target, validateConfig({ axe: false, sitemap: false, maxPages: 1, settleMs: 0, viewports: [{ name: 'desktop', width: 1440, height: 1000 }] }), path.join(dir, 'report'), () => {});
+    const report = await audit(target, validateConfig({ axe: false, sitemap: false, maxPages: 2, settleMs: 0, include: ['/panel'], viewports: [{ name: 'desktop', width: 1440, height: 1000 }] }), path.join(dir, 'report'), () => {});
     assert.equal(report.failures.length, 0);
-    const card = report.snapshots[0]!.elements.find(e => e.tag === 'article' && e.styles.display === 'grid');
+    const po = report.snapshots.find(s => !s.url.endsWith('/panel'))!;
+    const card = po.elements.find(e => e.tag === 'article' && e.styles.display === 'grid');
     assert.ok(card, 'fixture still renders the two-column project card');
-    assert.deepEqual(report.findings.filter(f => f.rule === 'section-column-alignment').map(f => f.evidence.map(e => e.selector)), []);
+    const column = report.findings.filter(f => f.rule === 'section-column-alignment');
+    assert.deepEqual(column.filter(f => f.evidence.some(e => e.url === po.url)).map(f => f.evidence.map(e => e.selector)), []);
+    // Two sections, each wrapping its 1fr 1fr / 2fr 3fr columns in one rounded panel: a real 92 px shift.
+    const shift = column.find(f => f.evidence.some(e => e.url.endsWith('/panel')));
+    assert.ok(shift && /pair-delta=-92.4px/.test(shift.evidence[0]!.actual), JSON.stringify(column.map(f => f.evidence.map(e => e.actual.slice(0, 60)))));
   } finally { server.closeAllConnections(); await new Promise<void>(r => server.close(() => r())); await rm(dir, { recursive: true, force: true }); }
 });
