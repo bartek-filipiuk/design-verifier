@@ -1,0 +1,626 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stolarnia Dąb — Kuchnie i zabudowy na wymiar we Wrocławiu</title>
+  <meta name="description" content="Kuchnie na wymiar, szafy wnękowe i zabudowy z forniru dębowego we Wrocławiu i okolicach do 50 km. Pomiar laserowy, okucia Blum, montaż w 6 tygodni.">
+  <style>
+    :root {
+      --bg: #F6F5F3;
+      --bg-alt: #EBE4D8;
+      --ink: #221B15;
+      --muted: #54463A;
+      --accent: #7C3A1D;
+      --accent-hover: #602B14;
+      --line: #D6C9B6;
+      --surface: #FFFFFF;
+      --radius: 4px;
+      --wrap: 1160px;
+      --gutter: 24px;
+    }
+    @media (min-width: 960px) {
+      :root { --gutter: 48px; }
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: 'Karla', system-ui, sans-serif;
+      font-size: 16px;
+      line-height: 1.58;
+    }
+    a { color: var(--accent); text-underline-offset: 3px; }
+    a:hover { color: var(--ink); }
+    :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: var(--radius); }
+    h1, h2, h3 {
+      margin: 0;
+      font-family: 'Bitter', Georgia, serif;
+      color: var(--ink);
+      font-weight: 600;
+    }
+    p { margin: 0; max-width: 66ch; }
+    .mono {
+      font-family: 'Azeret Mono', ui-monospace, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    .wrap {
+      max-width: var(--wrap);
+      margin: 0 auto;
+      padding-inline: var(--gutter);
+    }
+
+    /* Header */
+    .topbar {
+      border-bottom: 1px solid var(--line);
+      background: var(--bg);
+    }
+    .topbar-inner {
+      min-height: 72px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+    .brand {
+      font-family: 'Bitter', Georgia, serif;
+      font-size: 21px;
+      font-weight: 700;
+      color: var(--ink);
+      text-decoration: none;
+    }
+    .brand span {
+      display: block;
+      font-family: 'Azeret Mono', ui-monospace, monospace;
+      font-size: 12px;
+      font-weight: 400;
+      color: var(--muted);
+    }
+    .nav {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+    }
+    .nav a:not(.btn) {
+      color: var(--ink);
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 14px;
+      padding: 10px 0;
+    }
+    .nav a:not(.btn):hover { color: var(--accent); }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 46px;
+      padding: 0 22px;
+      border: 0;
+      border-radius: var(--radius);
+      background: var(--accent);
+      color: #FFFFFF;
+      font-family: 'Karla', system-ui, sans-serif;
+      font-size: 16px;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .btn:hover { background: var(--accent-hover); color: #FFFFFF; }
+    .btn-outline {
+      background: transparent;
+      color: var(--ink);
+      border: 1px solid var(--ink);
+    }
+    .btn-outline:hover { background: var(--bg-alt); color: var(--ink); }
+
+    /* Hero */
+    .hero { padding: 64px 0 72px; }
+    .hero-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 48px;
+      align-items: start;
+    }
+    .eyebrow {
+      font-size: 12px;
+      color: var(--accent);
+      margin-bottom: 14px;
+    }
+    .hero h1 {
+      font-size: clamp(32px, 4.2vw, 48px);
+      line-height: 1.18;
+      letter-spacing: -0.015em;
+    }
+    .hero-lead {
+      margin-top: 20px;
+      font-size: 18px;
+      line-height: 1.55;
+      color: var(--muted);
+    }
+    .hero-actions {
+      margin-top: 28px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px 16px;
+      align-items: center;
+    }
+    .hero-facts {
+      margin-top: 28px;
+      padding-top: 20px;
+      border-top: 1px solid var(--line);
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .hero-facts dt {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .hero-facts dd {
+      margin: 4px 0 0;
+      font-weight: 700;
+      font-size: 16px;
+      color: var(--ink);
+    }
+    .drawing-card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .drawing-frame {
+      padding: 20px;
+      background: #EFE7D9;
+      border-bottom: 1px solid var(--line);
+    }
+    .drawing-frame svg {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    .caption-meta {
+      padding: 12px 16px;
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    /* Sections */
+    .sec { padding: 72px 0; border-top: 1px solid var(--line); }
+    .sec-alt { background: var(--bg-alt); }
+    .sec-head {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 24px 48px;
+      align-items: end;
+      margin-bottom: 36px;
+    }
+    .sec-head h2 {
+      font-size: clamp(26px, 3vw, 36px);
+      line-height: 1.2;
+    }
+    .sec-head p { color: var(--muted); }
+
+    /* Realizations: asymmetric 1 wide + 2 below */
+    .projects-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 32px 48px;
+    }
+    .project {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .project-wide {
+      grid-column: 1 / -1;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .project-visual {
+      background: #E7DEC9;
+      padding: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .project-visual svg { width: 100%; height: auto; display: block; }
+    .project-body {
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .project-body h3 { font-size: 21px; line-height: 1.25; }
+    .project-body p { font-size: 16px; color: var(--muted); }
+    .spec-line {
+      padding-top: 12px;
+      border-top: 1px solid var(--line);
+      font-size: 12px;
+      color: var(--accent);
+    }
+
+    /* Scope 2-column */
+    .two-col {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 32px 48px;
+      align-items: start;
+    }
+    .scope-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    .scope-list li {
+      padding: 16px 0;
+      border-top: 1px solid var(--line);
+    }
+    .scope-list li:last-child { border-bottom: 1px solid var(--line); }
+    .scope-list strong { display: block; font-size: 18px; margin-bottom: 4px; }
+    .scope-list span { color: var(--muted); font-size: 16px; }
+
+    /* Process 4 steps */
+    .steps {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 24px;
+    }
+    .steps li {
+      padding-top: 16px;
+      border-top: 2px solid var(--ink);
+    }
+    .step-num {
+      font-size: 12px;
+      color: var(--accent);
+      margin-bottom: 8px;
+    }
+    .steps h3 { font-size: 18px; line-height: 1.3; margin-bottom: 8px; }
+    .steps p { font-size: 16px; color: var(--muted); }
+
+    /* FAQ + Form */
+    .faq details {
+      border-top: 1px solid var(--line);
+      padding: 6px 0;
+    }
+    .faq details:last-child { border-bottom: 1px solid var(--line); }
+    .faq summary {
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 18px;
+      list-style: none;
+      min-height: 44px;
+      display: flex;
+      align-items: center;
+      padding: 8px 0;
+    }
+    .faq summary::-webkit-details-marker { display: none; }
+    .faq details p {
+      margin: 4px 0 12px;
+      color: var(--muted);
+      font-size: 16px;
+    }
+
+    .form-box {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 28px;
+    }
+    .form-box h3 { font-size: 21px; margin-bottom: 8px; }
+    .form-box > p { color: var(--muted); font-size: 16px; margin-bottom: 20px; }
+    .field { margin-bottom: 14px; }
+    .field label {
+      display: block;
+      font-size: 14px;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+    .field input, .field textarea {
+      width: 100%;
+      padding: 11px 12px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: #FFFFFF;
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 16px;
+    }
+    .form-note {
+      margin-top: 10px;
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    footer {
+      border-top: 1px solid var(--line);
+      padding: 32px 0;
+      font-size: 14px;
+      color: var(--muted);
+    }
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 12px 24px;
+    }
+
+    @media (max-width: 900px) {
+      .hero-grid, .sec-head, .project-wide, .two-col, .steps {
+        grid-template-columns: 1fr;
+      }
+      .projects-grid { grid-template-columns: 1fr; }
+      .hero { padding: 36px 0 48px; }
+      .sec { padding: 48px 0; }
+      .nav a:not(.btn) { display: none; }
+    }
+    .nav .btn { white-space: nowrap; }
+    .form-note a { display: inline-flex; align-items: center; min-height: 44px; }
+    @media (max-width: 520px) {
+      .hero-facts { grid-template-columns: 1fr; gap: 12px; }
+      .hero-actions .btn { width: 100%; }
+      .nav .btn { padding: 0 14px; font-size: 14px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a class="brand" href="#start">
+        Stolarnia Dąb
+        <span>Wrocław i okolice do 50 km</span>
+      </a>
+      <nav class="nav" aria-label="Nawigacja główna">
+        <a href="#realizacje">Realizacje</a>
+        <a href="#zakres">Zakres i materiały</a>
+        <a href="#etapy">Jak zamawiać</a>
+        <a class="btn" href="#wycena">Wyceń projekt</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="start">
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <div>
+          <p class="eyebrow mono">Meble na wymiar · Wrocław · własny warsztat</p>
+          <h1>Kuchnie i&nbsp;zabudowy na&nbsp;wymiar. Od pomiaru do&nbsp;montażu w&nbsp;6&nbsp;tygodni.</h1>
+          <p class="hero-lead">Robimy kuchnie, szafy wnękowe i zabudowy z naturalnego forniru dębowego oraz płyt lakierowanych na okuciach Blum. Przed startem dostajesz pisemny kosztorys i stały termin montażu.</p>
+          <div class="hero-actions">
+            <a class="btn" href="#wycena">Wyślij rzut do wyceny</a>
+            <a class="btn btn-outline" href="tel:+48600123456">Zadzwoń: 600 123 456</a>
+          </div>
+          <dl class="hero-facts">
+            <div>
+              <dt class="mono">Czas realizacji</dt>
+              <dd class="mono">5–7 tygodni</dd>
+            </div>
+            <div>
+              <dt class="mono">Okucia</dt>
+              <dd>Blum (gwarancja)</dd>
+            </div>
+            <div>
+              <dt class="mono">Obszar pomiarów</dt>
+              <dd>Wrocław + 50 km</dd>
+            </div>
+          </dl>
+        </div>
+
+        <figure class="drawing-card" style="margin:0">
+          <div class="drawing-frame">
+            <svg viewBox="0 0 560 360" role="img" aria-label="Rysunek techniczny zabudowy kuchennej o szerokości 3600 mm z wyspą i wysoką zabudową AGD">
+              <rect x="0" y="0" width="560" height="360" fill="#EFE7D9"/>
+              <g stroke="#8A7967" stroke-width="1" fill="none">
+                <line x1="40" y1="36" x2="520" y2="36"/>
+                <line x1="40" y1="28" x2="40" y2="44"/>
+                <line x1="520" y1="28" x2="520" y2="44"/>
+              </g>
+              <text x="280" y="28" text-anchor="middle" font-family="Azeret Mono, monospace" font-size="11" fill="#54463A">3600 mm · zabudowa pełna pod sufit (2650 mm)</text>
+              <g stroke="#221B15" stroke-width="1.5" fill="#F5F0E6">
+                <rect x="40" y="56" width="110" height="256"/>
+                <rect x="150" y="56" width="260" height="92" fill="#E3D7C3"/>
+                <rect x="150" y="196" width="260" height="116"/>
+                <rect x="410" y="56" width="110" height="256"/>
+              </g>
+              <g stroke="#7C3A1D" stroke-width="1.2" stroke-dasharray="4 4" fill="none">
+                <line x1="150" y1="148" x2="410" y2="148"/>
+                <line x1="150" y1="196" x2="410" y2="196"/>
+              </g>
+              <g stroke="#221B15" stroke-width="1" fill="none">
+                <line x1="236" y1="56" x2="236" y2="148"/>
+                <line x1="323" y1="56" x2="323" y2="148"/>
+                <line x1="236" y1="196" x2="236" y2="312"/>
+                <line x1="323" y1="196" x2="323" y2="312"/>
+                <rect x="54" y="150" width="82" height="58" fill="#D6C9B6"/>
+              </g>
+              <text x="95" y="183" text-anchor="middle" font-family="Azeret Mono, monospace" font-size="10" fill="#221B15">PIEKARNIK</text>
+              <text x="280" y="176" text-anchor="middle" font-family="Azeret Mono, monospace" font-size="10" fill="#7C3A1D">BLAT DĘBOWY 38 MM · OŚWIETLENIE LED</text>
+              <text x="280" y="338" text-anchor="middle" font-family="Azeret Mono, monospace" font-size="11" fill="#54463A">MIEJSCE NA PRAWDZIWE ZDJĘCIE KUCHNI (KADR 4:3)</text>
+            </svg>
+          </div>
+          <figcaption class="caption-meta mono">Kuchnia fornir dębowy · okucia Blum Legrabox · 11 m² · 6 tygodni</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="sec" id="realizacje">
+      <div class="wrap">
+        <div class="sec-head">
+          <h2>Wybrane realizacje i parametry</h2>
+          <p>Zamiast renderów z katalogu pokazujemy konkretne metraże, materiały i realny czas od pomiaru do regulacji frontów.</p>
+        </div>
+        <div class="projects-grid">
+          <article class="project project-wide">
+            <div class="project-visual">
+              <svg viewBox="0 0 600 320" role="img" aria-label="Szkic kuchni w kształcie litery L z wyspą">
+                <rect width="600" height="320" fill="#E7DEC9"/>
+                <rect x="44" y="44" width="512" height="232" fill="#F5F0E6" stroke="#221B15" stroke-width="1.5"/>
+                <rect x="64" y="64" width="472" height="62" fill="#D6C9B6" stroke="#221B15" stroke-width="1.2"/>
+                <rect x="190" y="166" width="240" height="72" fill="#7C3A1D" fill-opacity="0.16" stroke="#7C3A1D" stroke-width="1.5"/>
+                <text x="300" y="206" text-anchor="middle" font-family="Azeret Mono, monospace" font-size="12" fill="#221B15">WYSPA 2400 × 950 MM · ZDJĘCIE KLIENTA</text>
+              </svg>
+            </div>
+            <div class="project-body">
+              <div>
+                <h3>Kuchnia z wyspą — Wrocław Krzyki</h3>
+                <p>Naturalny fornir dębowy szczotkowany, lakierowany matowy MDF w kolorze kaszmiru i szuflady z cichym domykiem. Montaż z regulacją w dwa dni.</p>
+              </div>
+              <p class="spec-line mono">Fornir dąb + MDF mat · 14 m² · 6 tygodni</p>
+            </div>
+          </article>
+
+          <article class="project">
+            <div class="project-body">
+              <div>
+                <h3>Zabudowa przedpokoju pod sufit</h3>
+                <p>Szafa wnękowa na pełną wysokość 275 cm, ukryta rozdzielnica elektryczna i tapicerowane siedzisko z szufladami na buty.</p>
+              </div>
+              <p class="spec-line mono">Płyta Egger + frezowany uchwyt · 3,4 mb · 4 tygodnie</p>
+            </div>
+          </article>
+
+          <article class="project">
+            <div class="project-body">
+              <div>
+                <h3>Garderoba i zabudowa łazienki</h3>
+                <p>Płyty wilgocioodporne, szuflady pod umywalkę z wycięciem pod syfon i zabudowa pralki z suszarką bez widocznych szczelin.</p>
+              </div>
+              <p class="spec-line mono">MDF lakierowany wilgocioodporny · 5 tygodni</p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="sec sec-alt" id="zakres">
+      <div class="wrap">
+        <div class="sec-head">
+          <h2>Co dokładnie robimy i na jakich materiałach</h2>
+          <p>Uczciwie stawiamy granice — robimy pełne zabudowy stolarskie na wymiar, nie montujemy gotowych szafek z sieciówek.</p>
+        </div>
+        <div class="two-col">
+          <ul class="scope-list">
+            <li>
+              <strong>Kuchnie na wymiar</strong>
+              <span>Zabudowy pełne pod sufit, wyspy kuchenne, frezowane fronty, blaty drewniane, kompaktowe i kamienne.</span>
+            </li>
+            <li>
+              <strong>Szafy wnękowe i garderoby</strong>
+              <span>Dopasowanie do krzywych ścian i skosów, systemy szuflad z pełnym wysuwem i oświetleniem LED.</span>
+            </li>
+            <li>
+              <strong>Zabudowy łazienek i pralni</strong>
+              <span>Materiały odporne na wilgoć, ukryte kosze, zabudowy pralki i suszarki z wentylacją.</span>
+            </li>
+          </ul>
+          <ul class="scope-list">
+            <li>
+              <strong>Okucia i płyty</strong>
+              <span>Pracujemy na zawiasach i prowadnicach Blum oraz płytach Egger, Kronospan i naturalnych fornirach.</span>
+            </li>
+            <li>
+              <strong>Pomiar laserowy z próbkami</strong>
+              <span>Przyjeżdżamy na budowę ze wzornikami płyt i fornirów, żebyś zobaczył kolor w prawdziwym świetle mieszkania.</span>
+            </li>
+            <li>
+              <strong>Współpraca z architektami wnętrz</strong>
+              <span>Wyceniamy na podstawie rysunków wykonawczych i pilnujemy uzgodnień z ekipą remontową.</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="sec" id="etapy">
+      <div class="wrap">
+        <div class="sec-head">
+          <h2>Od rzutu mieszkania do odbioru w 4 krokach</h2>
+          <p>Żadnych dopłat z sufitu przy montażu. Po pomiarze laserowym podpisujemy specyfikację z ostateczną ceną i terminem.</p>
+        </div>
+        <ol class="steps">
+          <li>
+            <p class="step-num mono">01 /</p>
+            <h3>Wstępna wycena w 48 h</h3>
+            <p>Wysyłasz rzut od dewelopera albo szkic z wymiarami. Odsyłamy widełki cenowe dla dwóch wariantów materiałów.</p>
+          </li>
+          <li>
+            <p class="step-num mono">02 /</p>
+            <h3>Pomiar z próbkami</h3>
+            <p>Przyjeżdżamy z laserem i wzornikami. Ustalamy podziały, gniazdka i zamykamy ostateczny kosztorys.</p>
+          </li>
+          <li>
+            <p class="step-num mono">03 /</p>
+            <h3>Produkcja w stolarni</h3>
+            <p>Tniemy, oklejamy i składamy korpusy u siebie we Wrocławiu (zwykle 5–7 tygodni od akceptacji rysunku).</p>
+          </li>
+          <li>
+            <p class="step-num mono">04 /</p>
+            <h3>Montaż i regulacja</h3>
+            <p>Montujemy zabudowę, wycinamy otwory pod sprzęt, regulujemy szczeliny i zostawiamy posprzątane mieszkanie.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="sec sec-alt" id="wycena">
+      <div class="wrap two-col">
+        <div>
+          <h2 style="font-size: clamp(26px, 3vw, 36px); line-height: 1.2; margin-bottom: 24px;">Najczęstsze pytania przed zamówieniem</h2>
+          <div class="faq">
+            <details open>
+              <summary>Kiedy najlepiej zgłosić się przed odbiorem mieszkania?</summary>
+              <p>Najlepiej 4–6 tygodni przed planowanym montażem — wtedy mamy czas na spokojny pomiar, dobór próbek i zarezerwowanie terminu w stolarni.</p>
+            </details>
+            <details>
+              <summary>Ile kosztuje pomiar z próbkami?</summary>
+              <p>Pomiar we Wrocławiu i okolicach kosztuje 250 zł i w całości odliczamy tę kwotę od ceny mebli po podpisaniu umowy.</p>
+            </details>
+            <details>
+              <summary>Czy cena obejmuje transport i montaż?</summary>
+              <p>Tak — w pisemnym kosztorysie podajemy pełną cenę z transportem, wniesieniem, montażem i regulacją frontów.</p>
+            </details>
+            <details>
+              <summary>Czy wystawiacie fakturę VAT i dajecie gwarancję?</summary>
+              <p>Tak, wystawiamy fakturę VAT (8% przy usłudze montażu w mieszkaniu do 150 m²) i dajemy 24 miesiące pisemnej gwarancji na wykonanie oraz gwarancję producenta na okucia Blum.</p>
+            </details>
+          </div>
+        </div>
+
+        <form class="form-box" onsubmit="event.preventDefault(); document.getElementById('form-ok').hidden = false;">
+          <h3>Wyślij wymiary do wstępnej wyceny</h3>
+          <p>Odpowiadamy zwykle w 48 h roboczych. Jeśli masz gotowy projekt od architekta, napisz w wiadomości — podeślemy maila do załączników.</p>
+          <div class="field">
+            <label for="f-what">Co chcesz zrobić i orientacyjny wymiar</label>
+            <input id="f-what" name="what" type="text" placeholder="np. kuchnia w literę L ok. 4,5 mb + szafa w przedpokoju" required>
+          </div>
+          <div class="field">
+            <label for="f-city">Miejscowość i planowany termin</label>
+            <input id="f-city" name="city" type="text" placeholder="np. Wrocław Krzyki, montaż za ok. 2 miesiące" required>
+          </div>
+          <div class="field">
+            <label for="f-contact">Telefon lub e-mail</label>
+            <input id="f-contact" name="contact" type="text" placeholder="np. 600 123 456 lub jan@kowalski.pl" required>
+          </div>
+          <button class="btn" type="submit" style="width:100%">Poproś o wstępną wycenę</button>
+          <p id="form-ok" class="form-note" hidden>Dziękujemy — to klikalna makieta podglądowa. W gotowej wersji zgłoszenie trafi prosto na maila stolarni.</p>
+          <p class="form-note">Albo zadzwoń bezpośrednio: <a href="tel:+48600123456">600 123 456</a> (pon.–pt. 8:00–17:00).</p>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap footer-inner">
+      <p>Stolarnia Dąb (przykład pokazowy kursu Devince) · Wrocław, ul. Przykładowa 12 · tel. 600 123 456</p>
+      <p class="mono">Projekt zrobiony wg briefu #05 (Bitter + Karla + Azeret Mono)</p>
+    </div>
+  </footer>
+</body>
+</html>

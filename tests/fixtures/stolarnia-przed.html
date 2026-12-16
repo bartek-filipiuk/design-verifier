@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stolarnia Dąb — Kompleksowe Rozwiązania Meblowe Premium</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Inter', sans-serif;
+      color: #1f2937;
+      background: #ffffff;
+      line-height: 1.5;
+    }
+    header {
+      padding: 18px 24px;
+      border-bottom: 1px solid #e5e7eb;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      max-width: 1180px;
+      margin: 0 auto;
+    }
+    .logo { font-weight: 800; font-size: 20px; color: #4f46e5; }
+    nav a { margin-left: 20px; text-decoration: none; color: #4b5563; font-size: 15px; }
+    .hero {
+      background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 55%, #ec4899 100%);
+      color: #ffffff;
+      text-align: center;
+      padding: 88px 24px;
+    }
+    .pill {
+      display: inline-block;
+      padding: 6px 16px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.18);
+      border: 1px solid rgba(255,255,255,0.3);
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 20px;
+    }
+    .hero h1 {
+      font-size: clamp(34px, 5vw, 56px);
+      line-height: 1.02;
+      max-width: 780px;
+      margin: 0 auto 18px;
+      font-weight: 800;
+    }
+    .hero p {
+      max-width: 620px;
+      margin: 0 auto 28px;
+      font-size: 18px;
+      opacity: 0.92;
+    }
+    .cta-btn {
+      display: inline-block;
+      background: #ffffff;
+      color: #4f46e5;
+      font-weight: 700;
+      padding: 14px 30px;
+      border-radius: 999px;
+      text-decoration: none;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.18);
+    }
+    section {
+      padding: 72px 24px;
+      max-width: 1120px;
+      margin: 0 auto;
+      text-align: center;
+    }
+    h2 { font-size: 32px; margin: 0 0 12px; }
+    .sub { color: #6b7280; max-width: 580px; margin: 0 auto 40px; }
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 24px;
+    }
+    .card {
+      background: #ffffff;
+      border: 1px solid #e5e7eb;
+      border-radius: 20px;
+      padding: 28px 24px;
+      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.08);
+      text-align: center;
+    }
+    .card-icon { font-size: 30px; margin-bottom: 12px; }
+    .card h3 { margin: 0 0 10px; font-size: 20px; }
+    .card p { margin: 0; color: #6b7280; font-size: 15px; }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+      background: #f5f3ff;
+      border-radius: 24px;
+      padding: 36px 24px;
+      max-width: 1040px;
+      margin: 0 auto;
+    }
+    .stat strong { display: block; font-size: 38px; color: #6d28d9; }
+    .stat span { color: #4b5563; font-size: 14px; }
+    footer {
+      text-align: center;
+      padding: 32px 24px;
+      color: #9ca3af;
+      font-size: 14px;
+      border-top: 1px solid #e5e7eb;
+    }
+    @media (max-width: 760px) {
+      .cards, .stats { grid-template-columns: 1fr; }
+      nav { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="logo">✨ Stolarnia Dąb</div>
+    <nav>
+      <a href="#oferta">Oferta</a>
+      <a href="#o-nas">O nas</a>
+      <a href="#kontakt">Kontakt</a>
+    </nav>
+  </header>
+
+  <main>
+    <div class="hero">
+      <div class="pill">🚀 NOWOCZESNA STOLARNIA PREMIUM 2026</div>
+      <h1>Kompleksowe rozwiązania meblowe najwyższej jakości dla Twojego wnętrza</h1>
+      <p>Jesteśmy Twoim zaufanym partnerem w biznesie i domu. Łączymy pasję, innowacyjność i indywidualne podejście, aby przenieść Twoje mieszkanie na wyższy poziom.</p>
+      <a class="cta-btn" href="#kontakt">Dowiedz się więcej →</a>
+    </div>
+
+    <section id="oferta">
+      <h2>Szeroka gama naszych usług</h2>
+      <p class="sub">Wychodzimy naprzeciw oczekiwaniom klientów, oferując innowacyjne meble szyte na miarę Twoich marzeń.</p>
+      <div class="cards">
+        <div class="card">
+          <div class="card-icon">⭐</div>
+          <h3>Najwyższa jakość</h3>
+          <p>Korzystamy z najlepszych materiałów i nowoczesnych technologii, gwarantując pełną satysfakcję.</p>
+        </div>
+        <div class="card">
+          <div class="card-icon">⚡</div>
+          <h3>Szybka realizacja</h3>
+          <p>Działamy sprawnie i terminowo, dbając o każdy szczegół Twojego wymarzonego projektu.</p>
+        </div>
+        <div class="card">
+          <div class="card-icon">❤️</div>
+          <h3>Indywidualne podejście</h3>
+          <p>Każdy klient jest dla nas najważniejszy. Doradzamy na każdym etapie współpracy.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="o-nas">
+      <div class="stats">
+        <div class="stat"><strong>1 500+</strong><span>Zadowolonych klientów</span></div>
+        <div class="stat"><strong>100%</strong><span>Gwarancji satysfakcji</span></div>
+        <div class="stat"><strong>24/7</strong><span>Wsparcie ekspertów</span></div>
+      </div>
+    </section>
+  </main>
+
+  <footer id="kontakt">
+    © 2026 Stolarnia Dąb · Wszystkie prawa zastrzeżone
+  </footer>
+</body>
+</html>
