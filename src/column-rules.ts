@@ -7,9 +7,7 @@ const end = (e: ElementData) => e.box.x + e.box.width;
 const unsafe = (e: ElementData) => e.positioned || e.scrollContainer ||
   (!!e.styles.transform && e.styles.transform !== 'none') || e.styles.direction === 'rtl';
 const transparent = (color?: string) => !color || color === 'transparent' || /^rgba\(.*,\s*0\)$/.test(color);
-/** A card or other component surface: its media/body split is internal, not a column of the section. */
-const surface = (e: ElementData) => e.tag === 'article' ||
-  ['Top', 'Right', 'Bottom', 'Left'].every(side => px(e.styles[`border${side}Width`]) > 0) ||
+const surface = (e: ElementData) => ['Top', 'Right', 'Bottom', 'Left'].every(side => px(e.styles[`border${side}Width`]) > 0) ||
   (px(e.styles.borderRadius) > 0 && !transparent(e.styles.backgroundColor));
 
 /** Compare structural columns, not individual cards, glyphs or hypothetical grid tracks. */
@@ -40,7 +38,10 @@ export function analyzeSectionColumns(snapshots: Snapshot[], config: Config, emi
       const path = ancestors(frame), main = path.find(e => e.tag === 'main' || e.role === 'main');
       if (!main || path.some(unsafe) || frame.box.width < main.box.width * 0.6) continue;
       const section = path.slice(0, path.indexOf(main)).reverse().find(e => e.tag === 'section' || e.role === 'region');
-      if (!section || section.box.width < main.box.width * 0.6 || path.slice(0, path.indexOf(section)).some(surface)) continue;
+      // A card (an article, or a surface repeated beside siblings of its kind) splits media from text inside itself;
+      // that split is not a column of the section. A single panel wrapping a section's columns still counts.
+      const card = (e: ElementData) => e.tag === 'article' || (surface(e) && (children.get(e.parent) ?? []).some(x => x !== e && x.family === e.family));
+      if (!section || section.box.width < main.box.width * 0.6 || path.slice(0, path.indexOf(section)).some(card)) continue;
       const columns = (children.get(frame.selector) ?? []).filter(e => !e.positioned).sort((a, b) => a.box.x - b.box.x);
       if (columns.length !== 2) continue;
       const [left, right] = columns as [ElementData, ElementData];
