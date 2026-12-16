@@ -82,8 +82,12 @@ export function collectDOM(options: Pick<Config, 'maxElements' | 'ignoreSelector
     const rootBox = root === el ? new DOMRect(left, r.top, right - left, r.height) : root.getBoundingClientRect();
     // Fully off-screen positioned content is an off-canvas drawer; in-flow content pushed off-screen is not.
     if (positioned && (rootBox.left >= viewportWidth || rootBox.right <= 0)) return;
-    // A whole item beside its clipper (the next slide of a carousel before its script runs) is not cut, only hidden.
-    if (clipper) { const cb = clipper.getBoundingClientRect(); if (rootBox.left >= cb.right || rootBox.right <= cb.left) return; }
+    // A whole slide beside its clipper (the next slide of a carousel before its script runs, at least half the
+    // clipper wide) is not cut, only waiting. Small items past the edge (tabs, links) stay unreachable and count.
+    if (clipper) {
+      const cb = clipper.getBoundingClientRect();
+      if ((rootBox.left >= cb.right || rootBox.right <= cb.left) && rootBox.width >= cb.width * 0.5) return;
+    }
     if ((content === 'none' && cause !== 'scroll') || offscreenRoots.has(root)) return;
     offscreenRoots.add(root);
     offscreen.push({ selector: selector(root), box: box(rootBox), text: (el.innerText ?? '').trim().replace(/\s+/g, ' ').slice(0, 80), cause, clippedBy: clipper && selector(clipper), content });

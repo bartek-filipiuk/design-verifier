@@ -42,15 +42,16 @@ test('horizontal-overflow: content cut off past the viewport edge is reported; m
       assert.ok(hit && hit.cut && hit.e.selector === 'body > header' && /position: fixed/.test(hit.e.actual), `${page}: ${summary}`);
     }
     // overflow-x: hidden or clip on html/body, on body only, and on a page wrapper (overflow-x-hidden): the culprit, not html.
-    // A whole item past the clipper ("Konto") is treated like a hidden slide; the partly cut nav carries the finding.
     for (const [page, selector, clip] of [['b1-hidden.html', 'body > header > nav', 'body'], ['w2-body-only-hidden.html', 'body > header > nav', 'body'],
       ['w1-wrapper-hidden.html', 'body > div > header > nav', 'body > div'], ['n02-fn-nowrap-p-clip.html', 'body > main > p:nth-of-type(1)', 'body'],
       ['n01-fn-heading-hidden.html', 'body > main > h1', 'body'], ['o18-body-anim.html', 'body > main > p', 'body'], ['b3-pre-hidden.html', 'body > main > article', 'body'],
-      ['img-body-hidden.html', 'body > main > img', 'body']] as const) {
+      ['img-body-hidden.html', 'body > main > img', 'body'], ['o10-tabs-hidden.html', 'body > main > div > a:nth-of-type(5)', 'body > main > div']] as const) {
       const hits = on(page);
       assert.ok(hits.length >= 1 && hits.every(h => h.cut && h.e.selector !== 'html'), `${page}: ${summary}`);
       assert.ok(hits.some(h => h.e.selector === selector && h.e.actual.includes(`clipped by ${clip} (`)), `${page}: ${summary}`);
     }
+    // Tabs wholly past a hidden-overflow row are unreachable without JS; a whole slide past it (o16) is only waiting.
+    assert.ok(on('o10-tabs-hidden.html').some(h => h.e.actual.includes('text="Łazienki"')), summary);
     // A long word or nowrap line inside a box that fits the screen: the evidence box reaches the text's real edge.
     assert.match(on('n01-fn-heading-hidden.html')[0]!.e.actual, /right edge=(7\d\d)px/);
     // A cut-off fixed bar does not hide a real sideways scroll caused by something else on the same page.
