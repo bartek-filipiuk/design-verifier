@@ -12,7 +12,7 @@ import type { Finding, Snapshot } from '../src/types.js';
 
 const dir = new URL('./fixtures/offscreen/', import.meta.url);
 
-test('horizontal-overflow: content cut off past the viewport edge is reported; moving tracks and decoration are not', { timeout: 120000 }, async () => {
+test('horizontal-overflow: content cut off past the viewport edge is reported; moving tracks and decoration are not', { timeout: 180000 }, async () => {
   const pages = (await readdir(dir)).filter(f => f.endsWith('.html')).sort();
   const server = createServer(async (req, res) => {
     const name = path.basename(new URL(req.url!, 'http://x').pathname);
@@ -23,39 +23,55 @@ test('horizontal-overflow: content cut off past the viewport edge is reported; m
   const root = await mkdtemp(path.join(tmpdir(), 'design-verifier-offscreen-'));
   try {
     const target = `http://127.0.0.1:${(server.address() as { port: number }).port}/`;
-    const config = validateConfig({ maxPages: pages.length + 1, settleMs: 0, axe: false, sitemap: false, include: pages.map(p => `/${p}`), viewports: [{ name: 'mobile', width: 390, height: 844 }] });
-    const report = await audit(target, config, path.join(root, 'run'), () => {});
-    assert.equal(report.failures.length, 0, JSON.stringify(report.failures));
-    const overflow = report.findings.filter(f => f.rule === 'horizontal-overflow');
-    const on = (page: string) => overflow.flatMap(f => f.evidence.filter(e => e.url.endsWith(`/${page}`)).map(e => ({ f, e })));
+    // maxPages is capped at 30, so the fixtures are audited in two halves.
+    const half = Math.ceil(pages.length / 2), reports = [];
+    for (const [i, part] of [pages.slice(0, half), pages.slice(half)].entries()) {
+      const config = validateConfig({ maxPages: part.length + 1, settleMs: 0, axe: false, sitemap: false, include: part.map(p => `/${p}`), viewports: [{ name: 'mobile', width: 390, height: 844 }] });
+      reports.push({ config, report: await audit(target, config, path.join(root, `run-${i}`), () => {}) });
+    }
+    for (const { report } of reports) assert.equal(report.failures.length, 0, JSON.stringify(report.failures));
+    const overflow = reports.flatMap(r => r.report.findings).filter(f => f.rule === 'horizontal-overflow');
+    const isCut = (f: Finding) => f.title.startsWith('Content is cut off');
+    const on = (page: string) => overflow.flatMap(f => f.evidence.filter(e => e.url.endsWith(`/${page}`)).map(e => ({ f, e, cut: isCut(f) })));
     const summary = JSON.stringify(overflow.map(f => f.evidence.map(e => `${e.url.split('/').pop()} ${e.selector} ${e.actual.slice(0, 90)}`)), null, 1);
-    const cut = overflow.find(f => f.title.startsWith('Content is cut off'));
-    assert.ok(cut && cut.severity === 'P1' && cut.confidence === 'high', summary);
+    assert.ok(overflow.filter(isCut).every(f => f.severity === 'P1' && f.confidence === 'high'), summary);
 
     // Fixed header wider than the phone, also one with a vertical-only hide-on-scroll transform.
     for (const page of ['b1-fixed.html', 'fixed-header-transform.html']) {
       const [hit] = on(page);
-      assert.ok(hit && hit.f === cut && hit.e.selector === 'body > header' && /position: fixed/.test(hit.e.actual), `${page}: ${summary}`);
+      assert.ok(hit && hit.cut && hit.e.selector === 'body > header' && /position: fixed/.test(hit.e.actual), `${page}: ${summary}`);
     }
-    // overflow-x: hidden on html/body, on body only, and on a page wrapper (overflow-x-hidden): the culprit, not html.
-    for (const [page, clip] of [['b1-hidden.html', 'body'], ['w2-body-only-hidden.html', 'body'], ['w1-wrapper-hidden.html', 'body > div']] as const) {
+    // overflow-x: hidden or clip on html/body, on body only, and on a page wrapper (overflow-x-hidden): the culprit, not html.
+    // A whole item past the clipper ("Konto") is treated like a hidden slide; the partly cut nav carries the finding.
+    for (const [page, selector, clip] of [['b1-hidden.html', 'body > header > nav', 'body'], ['w2-body-only-hidden.html', 'body > header > nav', 'body'],
+      ['w1-wrapper-hidden.html', 'body > div > header > nav', 'body > div'], ['n02-fn-nowrap-p-clip.html', 'body > main > p:nth-of-type(1)', 'body'],
+      ['n01-fn-heading-hidden.html', 'body > main > h1', 'body'], ['o18-body-anim.html', 'body > main > p', 'body'], ['b3-pre-hidden.html', 'body > main > article', 'body'],
+      ['img-body-hidden.html', 'body > main > img', 'body']] as const) {
       const hits = on(page);
-      assert.ok(hits.length >= 1 && hits.every(h => h.f === cut && h.e.selector !== 'html'), `${page}: ${summary}`);
-      assert.ok(hits.some(h => h.e.actual.includes(`clipped by ${clip} (`) && h.e.actual.includes('text="Konto"')), `${page}: ${summary}`);
+      assert.ok(hits.length >= 1 && hits.every(h => h.cut && h.e.selector !== 'html'), `${page}: ${summary}`);
+      assert.ok(hits.some(h => h.e.selector === selector && h.e.actual.includes(`clipped by ${clip} (`)), `${page}: ${summary}`);
     }
-    // A long code line widening the article under a clipped body: paragraphs and code are cut.
-    const [pre] = on('b3-pre-hidden.html');
-    assert.ok(pre && pre.f === cut && pre.e.selector === 'body > main > article', summary);
+    // A long word or nowrap line inside a box that fits the screen: the evidence box reaches the text's real edge.
+    assert.match(on('n01-fn-heading-hidden.html')[0]!.e.actual, /right edge=(7\d\d)px/);
+    // A cut-off fixed bar does not hide a real sideways scroll caused by something else on the same page.
+    const n03 = on('n03-onlyclipped-suppress.html');
+    assert.ok(n03.some(h => h.cut) && n03.some(h => !h.cut && /document=\d+px/.test(h.e.actual)), summary);
     // A decorative blob that widens the page is still a sideways scroll, now named instead of `html`.
     const [blob] = on('b5-blob.html');
-    assert.ok(blob && blob.f !== cut && blob.e.selector === 'body > main > section > div' && /document=\d+px/.test(blob.e.actual), summary);
-    // Intentional patterns: marquee, overflow-x:auto carousel, transform carousel track, off-canvas menus,
-    // clipped hero decoration, an aria-hidden logo row and text clipped by a card inside the screen.
-    for (const page of ['w3-marquee.html', 'w4-carousel-auto.html', 'carousel-transform.html', 'offcanvas.html', 'w5-hero-decor-clipped.html', 'aria-hidden-track.html', 'inner-clip.html']) {
+    assert.ok(blob && !blob.cut && blob.e.selector === 'body > main > section > div' && /document=\d+px/.test(blob.e.actual), summary);
+    // Intentional patterns: marquees (also ones that stop under reduced motion), auto-scroll and transform carousels,
+    // a slider before its script runs, off-canvas menus, collapsed dropdowns, ellipsis truncation, bleeding or
+    // decorative images, a watermark word, an aria-hidden logo row and text clipped by a card inside the screen.
+    for (const page of ['w3-marquee.html', 'n04-marquee-fullbleed-noquery.html', 'o01-marquee-reduced-reset.html', 'o02-marquee-reduced-none.html',
+      'o03-marquee-reduced-padded-bodyhidden.html', 'w4-carousel-auto.html', 'carousel-auto-bodyhidden.html', 'carousel-transform.html', 'o15-swiper-like.html',
+      'o16-keen-preinit.html', 'offcanvas.html', 'o11-dropdown-maxheight.html', 'o04-truncate-fullbleed.html', 'w5-hero-decor-clipped.html',
+      'o05-fixed-bg-image.html', 'o06-hero-bleed-img-inflow.html', 'o07-hero-bleed-img-abs-wrapper.html', 'img-decorative-body.html', 'img-cover-body.html',
+      'o12-giant-deco-text.html', 'aria-hidden-track.html', 'inner-clip.html']) {
       assert.deepEqual(on(page).map(h => h.e.selector), [], `${page}: ${summary}`);
     }
+    const { report, config } = reports.find(r => r.report.snapshots.some(s => s.url.endsWith('/w1-wrapper-hidden.html')))!;
     const snapshot = report.snapshots.find(s => s.url.endsWith('/w1-wrapper-hidden.html'))!;
-    const review = buildReview(cut, snapshot, config);
+    const review = buildReview(report.findings.find(isCut)!, snapshot, config);
     assert.equal(review.title, 'Content is cut off at the edge of the screen');
     assert.match(review.observation, /nobody can scroll to it/);
   } finally { server.closeAllConnections(); server.close(); await rm(root, { recursive: true, force: true }); }
@@ -73,4 +89,7 @@ test('horizontal-overflow cut-off evidence honors disabledRules and older snapsh
   assert.equal(rule(analyze([snapshot([header])], validateConfig({ disabledRules: ['horizontal-overflow'] }))).length, 0);
   assert.equal(rule(analyze([snapshot([{ ...header, content: 'none' }])], validateConfig({}))).length, 0, 'decorative boxes are not cut-off content');
   assert.equal(rule(analyze([snapshot(undefined)], validateConfig({}))).length, 0);
+  // A wide document only counts as a sideways scroll when html/body let the page scroll (older snapshots: assumed).
+  const wide = (viewportScrollsX?: boolean) => rule(analyze([{ ...snapshot([]), documentWidth: 500, viewportScrollsX }], validateConfig({}))).length;
+  assert.deepEqual([wide(undefined), wide(true), wide(false)], [1, 1, 0]);
 });

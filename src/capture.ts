@@ -63,7 +63,19 @@ export async function capture(context: BrowserContext, url: string, viewport: Vi
     await page.waitForTimeout(config.settleMs);
     // Validate user selectors before measurement instead of silently ignoring a bad config.
     await page.evaluate(selectors => { for (const s of selectors) document.querySelector(s); }, config.ignoreSelectors);
+    // Captures run with reduced motion, under which many marquees stop and would look like a static row cut off at
+    // the edge. Mark endless animations that other visitors see, then measure in the reduced-motion state.
+    const frames = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await page.emulateMedia({ reducedMotion: 'no-preference' }); await frames();
+    await page.evaluate(() => {
+      for (const a of document.getAnimations()) {
+        const target = (a.effect as KeyframeEffect | null)?.target;
+        if (target && a.playState === 'running' && a.effect?.getComputedTiming().iterations === Infinity) target.setAttribute('data-dv-moving', '');
+      }
+    });
+    await page.emulateMedia({ reducedMotion: 'reduce' }); await frames();
     const dom = await page.evaluate(collectDOM, { maxElements: config.maxElements, ignoreSelectors: config.ignoreSelectors });
+    await page.evaluate(() => { for (const e of document.querySelectorAll('[data-dv-moving]')) e.removeAttribute('data-dv-moving'); });
     warnings.push(...excuseLocalImageFailures(dom.elements, localFailures));
     if (dom.truncated) warnings.push(`DOM truncated: ${dom.totalElements} visible elements, measured ${dom.elements.length}`);
     if (dom.documentHeight > config.maxScrollHeight) warnings.push(`Screenshot/scroll capped at ${config.maxScrollHeight}px; geometry still covers the measured DOM`);
