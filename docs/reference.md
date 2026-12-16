@@ -51,7 +51,7 @@ Output directories must be new: an existing directory is refused to prevent mixi
 | `heading-only-column` | A side-by-side split under `main` where one column holds only an h1–h4 (no media, controls, inline SVG or CSS background art), the sibling holds at least three text elements, the short column's content is at most 40% of the sibling's height and at least 200 px stays empty; sticky columns, vertically centred, RTL and transformed layouts are excluded | Review / P3 |
 | `spacing-rhythm` | Repeated vertical siblings have an outlier gap, reported per page; open and closed `<details>` are separate stacks | Review |
 | `section-content-alignment` | Leading headings in equivalent section containers use different text-start edges, including nested padding | Review / P2 |
-| `section-column-alignment` | Internal right-column starts shift between two sections with matching outer content edges; measured pair lines and gutter values | Review / P2 |
+| `section-column-alignment` | Internal right-column starts shift between two sections with matching outer content edges; measured pair lines and gutter values. Splits inside a card (an `article`, a box bordered on all sides or a rounded filled surface) are the card's own layout and are skipped | Review / P2 |
 | `section-edge-alignment` | Main sections deviate from the repeated content edge | Review |
 | `control-text-centering` | Explicitly centered, icon-free button label is offset | Review |
 | `control-label-alignment` | Centered toolbar hit areas have uneven single-line label midpoints | Review |
@@ -118,7 +118,10 @@ Only substantial two-child grid/flex layouts are eligible (frame height >=160px,
 >=22% of frame width and >=80px high, frame/section >=60% of main width, gutter <=18%,
 vertical column overlap >=50%). Each independent section supplies at most one unambiguous
 outer split. Different outer widths, sidebar/navigation roles, positioned/transformed/RTL
-ancestors, overlapping sections and stacked mobile layouts are skipped. Data is reused from
+ancestors, overlapping sections and stacked mobile layouts are skipped. So is a split inside a card
+or other component surface between the layout and its section (an `article`, a box bordered on all
+four sides, or a rounded box with a background): a project card's image/description split is the
+card's layout, not a column of the section. Data is reused from
 the existing capture: at most 128 candidate splits and 40 ancestry levels; only consecutive
 eligible pairs are compared, with no all-element pairwise search or additional browser calls.
 

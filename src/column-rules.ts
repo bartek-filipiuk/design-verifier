@@ -6,6 +6,11 @@ const px = (v?: string) => Number.parseFloat(v ?? '') || 0;
 const end = (e: ElementData) => e.box.x + e.box.width;
 const unsafe = (e: ElementData) => e.positioned || e.scrollContainer ||
   (!!e.styles.transform && e.styles.transform !== 'none') || e.styles.direction === 'rtl';
+const transparent = (color?: string) => !color || color === 'transparent' || /^rgba\(.*,\s*0\)$/.test(color);
+/** A card or other component surface: its media/body split is internal, not a column of the section. */
+const surface = (e: ElementData) => e.tag === 'article' ||
+  ['Top', 'Right', 'Bottom', 'Left'].every(side => px(e.styles[`border${side}Width`]) > 0) ||
+  (px(e.styles.borderRadius) > 0 && !transparent(e.styles.backgroundColor));
 
 /** Compare structural columns, not individual cards, glyphs or hypothetical grid tracks. */
 export function analyzeSectionColumns(snapshots: Snapshot[], config: Config, emit: Emit) {
@@ -35,7 +40,7 @@ export function analyzeSectionColumns(snapshots: Snapshot[], config: Config, emi
       const path = ancestors(frame), main = path.find(e => e.tag === 'main' || e.role === 'main');
       if (!main || path.some(unsafe) || frame.box.width < main.box.width * 0.6) continue;
       const section = path.slice(0, path.indexOf(main)).reverse().find(e => e.tag === 'section' || e.role === 'region');
-      if (!section || section.box.width < main.box.width * 0.6) continue;
+      if (!section || section.box.width < main.box.width * 0.6 || path.slice(0, path.indexOf(section)).some(surface)) continue;
       const columns = (children.get(frame.selector) ?? []).filter(e => !e.positioned).sort((a, b) => a.box.x - b.box.x);
       if (columns.length !== 2) continue;
       const [left, right] = columns as [ElementData, ElementData];
