@@ -29,9 +29,8 @@ export function analyze(snapshots: Snapshot[], config: Config): Finding[] {
     const children = new Map<string, ElementData[]>();
     for (const e of elements) { const group = children.get(e.parent) ?? []; group.push(e); children.set(e.parent, group); }
     const offscreen = s.offscreen ?? [], cut = offscreen.filter(o => o.cause !== 'scroll' && o.content !== 'none').slice(0, 8);
-    // overflow-x: hidden on body alone leaves scrollWidth wide but nothing scrolls: the cut-off finding below names it.
-    const onlyClipped = cut.length > 0 && !offscreen.some(o => o.cause === 'scroll');
-    if (s.documentWidth > s.viewport.width + config.alignmentTolerance && !onlyClipped) {
+    // overflow-x hidden/clip on html or body leaves scrollWidth wide although nothing scrolls: the cut-off finding names it.
+    if (s.documentWidth > s.viewport.width + config.alignmentTolerance && s.viewportScrollsX !== false) {
       const offenders = elements.filter(e => !e.scrollContainer && !e.positioned && (e.box.x + e.box.width > s.viewport.width + config.alignmentTolerance || e.box.x < -config.alignmentTolerance));
       // Favor outer causes instead of reporting every overflowing descendant.
       let roots: Pick<ElementData, 'selector' | 'box'>[] = offenders.filter(e => !offenders.some(p => p.selector === e.parent)).slice(0, 8);

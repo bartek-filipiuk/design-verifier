@@ -21,51 +21,72 @@ export function collectDOM(options: Pick<Config, 'maxElements' | 'ignoreSelector
   // overflow hidden/clip (html and body included) hides the content instead of making it reachable.
   const viewportWidth = document.documentElement.clientWidth, edge = 4;
   const beyond = (r: { left: number; right: number }) => r.right > viewportWidth + edge || r.left < -edge;
-  const running = new Set<Element>();
-  for (const a of document.getAnimations()) { const t = (a.effect as KeyframeEffect | null)?.target; if (t && a.playState === 'running') running.add(t); }
-  // Marquees, carousel tracks and off-canvas drawers move sideways by animation or transform.
-  // A fixed or sticky bar translated only vertically (hide-on-scroll header) does not.
+  const clips = (value: string) => value === 'hidden' || value === 'clip';
+  const rootStyle = css(document.documentElement), rootOverflow = rootStyle.overflowX === 'visible' ? css(document.body).overflowX : rootStyle.overflowX;
+  // Marquees, carousel tracks and off-canvas drawers move sideways by animation or transform. capture() marks endless
+  // animations with data-dv-moving as seen without reduced motion (captures use it, and many marquees stop under it).
+  // A fixed or sticky bar translated only vertically (hide-on-scroll header) does not move sideways.
   const moving = (a: Element, s: CSSStyleDeclaration) => {
-    if (running.has(a)) return true;
+    if (a.hasAttribute('data-dv-moving')) return true;
     if (s.transform === 'none' && s.translate === 'none' && s.rotate === 'none' && s.scale === 'none') return false;
     if (!['fixed', 'sticky'].includes(s.position) || s.translate !== 'none' || s.rotate !== 'none' || s.scale !== 'none') return true;
     const m = new DOMMatrixReadOnly(s.transform);
     return !(m.a === 1 && m.b === 0 && m.c === 0 && m.d === 1 && m.e === 0);
   };
+  const ownTextRects = (el: Element) => {
+    const out: DOMRect[] = [];
+    for (const node of el.childNodes) if (node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) {
+      const range = document.createRange(); range.selectNodeContents(node);
+      for (const tr of range.getClientRects()) if (tr.width > 0 && tr.height > 0) out.push(tr);
+    }
+    return out;
+  };
   const offscreen: OffscreenContent[] = [], offscreenRoots = new Set<Element>();
-  const recordOffscreen = (el: HTMLElement, r: DOMRect) => {
+  const recordOffscreen = (el: HTMLElement, r: DOMRect, text: DOMRect[]) => {
     if (offscreen.length >= 24 || el.closest('[aria-hidden=true]')) return;
-    let cause: OffscreenContent['cause'] | undefined, clippedBy: Element | undefined, positioned = false;
+    // A long word or a nowrap line can leave a box that itself fits the screen.
+    const out = text.filter(beyond), left = Math.min(r.left, ...out.map(t => t.left)), right = Math.max(r.right, ...out.map(t => t.right));
+    const toRight = right > viewportWidth + edge;
+    let cause: OffscreenContent['cause'] | undefined, clipper: Element | undefined, positioned = false;
     for (let a: Element | null = el; a; a = a.parentElement) {
-      const as = css(a);
+      const as = css(a), root = a === document.body || a === document.documentElement;
       if (moving(a, as)) return;
-      if (a !== el && a !== document.body && a !== document.documentElement && ['auto', 'scroll'].includes(as.overflowX)) return;
-      if (!cause && ['hidden', 'clip'].includes(as.overflowX)) {
-        // Clipped inside the screen (a card, an ellipsis) is clipped-text territory, not content past the edge.
+      if (a !== el && !root && ['auto', 'scroll'].includes(as.overflowX)) return;
+      if (a !== el && !root && clips(as.overflowY)) {
+        // Collapsed dropdowns (max-height: 0) and content below or above a clipped box are not on screen at all.
         const ab = a.getBoundingClientRect();
-        if (r.right > viewportWidth + edge ? ab.right < viewportWidth - edge : ab.left > edge) return;
-        if (a !== el) { cause = 'clipped'; clippedBy = a; }
+        if (r.bottom <= ab.top || r.top >= ab.bottom) return;
+      }
+      if (!cause && clips(as.overflowX)) {
+        const ab = a.getBoundingClientRect();
+        // Clipped inside the screen (a card) is clipped-text territory, not content past the edge.
+        if (toRight ? ab.right < viewportWidth - edge : ab.left > edge) return;
+        // Ellipsis and line clamp are deliberate truncation.
+        if (as.textOverflow === 'ellipsis' || (as.getPropertyValue('-webkit-line-clamp') || 'none') !== 'none') return;
+        if (a !== el) { cause = 'clipped'; clipper = a; }
       }
       if (!cause && as.position === 'fixed') cause = 'fixed';
       if (['absolute', 'fixed'].includes(as.position)) positioned = true;
     }
-    let content: OffscreenContent['content'] = 'none';
-    for (const node of el.childNodes) if (content === 'none' && node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) {
-      const range = document.createRange(); range.selectNodeContents(node);
-      if ([...range.getClientRects()].some(tr => tr.width > 0 && beyond(tr))) content = 'text';
-    }
+    cause ??= 'scroll';
+    // A watermark word set larger than a fifth of the screen, outside headings and copy, is display art.
+    const watermark = Number.parseFloat(css(el).fontSize) >= viewportWidth * 0.2 && !el.matches('h1,h2,h3,h4,h5,h6,p,li,dd,blockquote,a,button,label');
+    let content: OffscreenContent['content'] = out.length && !watermark ? 'text' : 'none';
     if (content === 'none' && el.matches('a[href],button,input:not([type=hidden]),select,textarea,[role=button]')) content = 'control';
-    // An absolutely positioned or alt="" image bleeding out of a clipped hero is deliberate cropping.
-    if (content === 'none' && el.matches('img,picture,video,canvas,iframe') && !el.matches('img[alt=""],[role=presentation],[role=none]') && css(el).position !== 'absolute') content = 'image';
+    // Images bleeding out of a section (positioned, object-fit: cover, alt="", or cut by their own section) are
+    // deliberate art direction; only an image the page itself hides past the edge counts.
+    if (content === 'none' && el.matches('img,picture,video,canvas,iframe') && !positioned && !el.matches('img[alt=""],[role=presentation],[role=none]') &&
+      css(el).objectFit !== 'cover' && (cause !== 'clipped' || clipper === document.body || clipper === document.documentElement)) content = 'image';
     let root: Element = el;
     for (let a = el.parentElement; a && a !== document.body && a !== document.documentElement && beyond(a.getBoundingClientRect()); a = a.parentElement) root = a;
-    const rootBox = root.getBoundingClientRect();
+    const rootBox = root === el ? new DOMRect(left, r.top, right - left, r.height) : root.getBoundingClientRect();
     // Fully off-screen positioned content is an off-canvas drawer; in-flow content pushed off-screen is not.
     if (positioned && (rootBox.left >= viewportWidth || rootBox.right <= 0)) return;
-    cause ??= 'scroll';
+    // A whole item beside its clipper (the next slide of a carousel before its script runs) is not cut, only hidden.
+    if (clipper) { const cb = clipper.getBoundingClientRect(); if (rootBox.left >= cb.right || rootBox.right <= cb.left) return; }
     if ((content === 'none' && cause !== 'scroll') || offscreenRoots.has(root)) return;
     offscreenRoots.add(root);
-    offscreen.push({ selector: selector(root), box: box(rootBox), text: (el.innerText ?? '').trim().replace(/\s+/g, ' ').slice(0, 80), cause, clippedBy: clippedBy && selector(clippedBy), content });
+    offscreen.push({ selector: selector(root), box: box(rootBox), text: (el.innerText ?? '').trim().replace(/\s+/g, ' ').slice(0, 80), cause, clippedBy: clipper && selector(clipper), content });
   };
   const elements: ElementData[] = [];
   let visible = 0;
@@ -77,7 +98,8 @@ export function collectDOM(options: Pick<Config, 'maxElements' | 'ignoreSelector
     if (r.width < 1 || r.height < 1 || s.visibility === 'hidden' || s.display === 'none' || !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
     // Exclude focus-only skip links and intentionally off-canvas content.
     if (r.bottom < -10 || r.right < 0) continue;
-    if (beyond(r)) recordOffscreen(el, r);
+    const ownText = ownTextRects(el);
+    if (beyond(r) || ownText.some(beyond)) recordOffscreen(el, r, ownText);
     visible++;
     if (elements.length >= options.maxElements) continue;
     let p = el.parentElement ?? document.body;
@@ -88,11 +110,7 @@ export function collectDOM(options: Pick<Config, 'maxElements' | 'ignoreSelector
       if (['auto', 'scroll', 'hidden', 'clip'].includes(as.overflowX) && ancestor.scrollWidth > ancestor.clientWidth + 2) scrollContainer = true;
       if (['absolute', 'fixed'].includes(as.position)) positioned = true;
     }
-    const rects: ElementData['textRects'] = [];
-    for (const node of el.childNodes) if (node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) {
-      const range = document.createRange(); range.selectNodeContents(node);
-      for (const tr of range.getClientRects()) if (tr.width > 0 && tr.height > 0 && rects.length < 12) rects.push(box(tr));
-    }
+    const rects: ElementData['textRects'] = ownText.slice(0, 12).map(box);
     const interactive = el.matches('a[href],button,summary,input:not([type=hidden]),select,textarea,[role=button],[role=link],[role=tab],[role=checkbox],[role=switch]') && !el.matches(':disabled,[aria-disabled=true]');
     let targetBox = box(r);
     if (el instanceof HTMLInputElement && ['checkbox', 'radio'].includes(el.type)) {
@@ -155,7 +173,18 @@ export function collectDOM(options: Pick<Config, 'maxElements' | 'ignoreSelector
     // Squeezed columns: words stacked one per line, or split mid-word. Lines here come from word boxes, so a padded
     // inline link does not count as an extra line; the paragraph's short last line is left out of the average.
     let squeeze: Pick<TextBlock, 'wordLines' | 'wordsPerLine' | 'brokenWords'> = {};
-    if (lines.length >= 4 && text.length >= 60 && text.split(' ').length / lines.length < 2.5) {
+    // Line breaks by markup (addresses, opening hours) and preformatted text are not a squeezed column, and a block
+    // that a collapsed panel (width: 0, overflow: hidden) clips away entirely is not on screen.
+    const elBox = el.getBoundingClientRect();
+    let clippedAway = false;
+    for (let a = el.parentElement; a && a !== document.body && !closed; a = a.parentElement) {
+      const as = css(a);
+      if (!clips(as.overflowX) && !clips(as.overflowY)) continue;
+      const ab = a.getBoundingClientRect();
+      if (Math.min(elBox.right, ab.right) - Math.max(elBox.left, ab.left) < 1 || Math.min(elBox.bottom, ab.bottom) - Math.max(elBox.top, ab.top) < 1) { clippedAway = true; break; }
+    }
+    if (clippedAway) continue;
+    if (lines.length >= 4 && text.length >= 60 && text.split(' ').length / lines.length < 2.5 && !el.querySelector('br') && !css(el).whiteSpace.startsWith('pre')) {
       const wordLines: { mid: number; words: number }[] = [];
       let brokenWords = 0, checked = 0;
       const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -171,8 +200,16 @@ export function collectDOM(options: Pick<Config, 'maxElements' | 'ignoreSelector
           if (!rects.length) continue;
           const mid = rects[0]!.top + rects[0]!.height / 2, line = wordLines.find(l => Math.abs(l.mid - mid) < rects[0]!.height / 2);
           if (line) line.words++; else wordLines.push({ mid, words: 1 });
-          // Hyphens, dashes and slashes are ordinary break opportunities, not a word broken mid-word.
-          if (spansLines(rects) && [...m[0].matchAll(/[^\-\u2010-\u2014/]+/g)].some(part => spansLines(rectsOf(node!, m.index + part.index, part[0].length)))) brokenWords++;
+          // A word broken mid-word: the line changes after a letter. Breaks after a hyphen (soft ones too), dash or
+          // slash are ordinary break opportunities, and e-mail addresses and URLs have to break somewhere.
+          if (spansLines(rects) && !/@|:\/\/|www\./.test(m[0])) {
+            for (let i = 1; i < m[0].length; i++) {
+              const char = rectsOf(node, m.index + i, 1).at(-1); // a rendered soft hyphen is the first box of the next letter
+              if (!char || Math.abs(char.top - rects[0]!.top) < rects[0]!.height / 2) continue;
+              if (!/[-\u00AD\u2010-\u2014/]/.test(m[0][i - 1]!)) brokenWords++;
+              break;
+            }
+          }
         }
       }
       wordLines.sort((a, b) => a.mid - b.mid);
@@ -189,7 +226,7 @@ export function collectDOM(options: Pick<Config, 'maxElements' | 'ignoreSelector
   }
   const perf = performance.getEntriesByType('resource') as PerformanceResourceTiming[];
   return {
-    elements, textBlocks, offscreen, totalElements: visible, truncated: visible > options.maxElements,
+    elements, textBlocks, offscreen, viewportScrollsX: !clips(rootOverflow), totalElements: visible, truncated: visible > options.maxElements,
     documentWidth: document.documentElement.scrollWidth, documentHeight: Math.max(document.documentElement.scrollHeight, document.body.scrollHeight),
     links: [...document.querySelectorAll<HTMLAnchorElement>('a[href]')].map(a => a.href),
     resources: perf.length, transferBytes: perf.reduce((sum, r) => sum + r.transferSize, 0),

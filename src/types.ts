@@ -50,6 +50,8 @@ export interface Snapshot {
   id: string; url: string; requestedUrl: string; title: string; viewport: Viewport;
   status: number; durationMs: number; documentWidth: number; documentHeight: number;
   screenshot: string; screenshotHeight: number; elements: ElementData[]; textBlocks?: TextBlock[]; offscreen?: OffscreenContent[];
+  /** False when overflow-x hidden/clip on html or body stops the page from scrolling sideways. */
+  viewportScrollsX?: boolean;
   totalElements: number; truncated: boolean; links: string[]; warnings: string[];
   consoleErrors: string[]; failedRequests: string[]; axe: AccessibilityIssue[];
   axeIncomplete: number; axePasses: number; layoutShift: number;
