@@ -24,6 +24,11 @@ export interface ElementData {
 export interface TextBlock {
   selector: string; container: string; box: Box; cpl: number; lines: number;
   lineWidth: number; fontSize: string; text: string; collapsed: boolean;
+  /**
+   * Measured only for narrow blocks (at least 4 lines and 60 characters, under about 2.5 words per line):
+   * lines counted from word boxes, average words on all lines but the last, words split across lines.
+   */
+  chars?: number; wordLines?: number; wordsPerLine?: number; brokenWords?: number;
 }
 /**
  * Content reaching past the viewport edge outside any overflow auto/scroll scroller. Moving tracks

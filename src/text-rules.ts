@@ -31,3 +31,35 @@ export function analyzeTextMeasure(snapshots: Snapshot[], _config: Config, emit:
     })));
   }
 }
+
+/** Below 2.5 words per line a column reads as a word list; below 1.5 (or with words split mid-word) it is broken. */
+export const SQUEEZE_REVIEW = 2.5, SQUEEZE_HARD = 1.5;
+
+/**
+ * A text column squeezed so narrow that words stack (for example a two-column grid kept on a phone).
+ * Only wrapped prose of at least 4 lines and 60 characters counts; the collector already skips tables,
+ * code, navigation, buttons and overlays. Grouped per page and container like text-line-length.
+ */
+export function analyzeSqueezedText(snapshots: Snapshot[], _config: Config, emit: Emit) {
+  const groups = new Map<string, { s: Snapshot; b: TextBlock; perLine: number; hard: boolean }[]>();
+  for (const s of snapshots) for (const b of s.textBlocks ?? []) {
+    const perLine = b.wordsPerLine;
+    if (perLine === undefined || (b.wordLines ?? 0) < 4 || (b.chars ?? 0) < 60 || perLine >= SQUEEZE_REVIEW) continue;
+    const key = `${s.requestedUrl}:${b.container}`;
+    const group = groups.get(key) ?? []; group.push({ s, b, perLine, hard: perLine < SQUEEZE_HARD || (b.brokenWords ?? 0) > 0 }); groups.set(key, group);
+  }
+  for (const [key, items] of groups) {
+    items.sort((x, y) => Number(y.hard) - Number(x.hard) || x.perLine - y.perLine);
+    emit(key, {
+      rule: 'squeezed-text', title: 'A text column is so narrow that words stack', severity: items[0]!.hard ? 'P1' : 'P2', confidence: 'medium', category: 'Readability',
+      explanation: `Wrapped prose fits fewer than ${SQUEEZE_REVIEW} words per line on average (the short last line is not counted), so it reads as a vertical list of words. Fewer than ${SQUEEZE_HARD} words per line, or words split in the middle across lines, is reported as P1. The usual cause is a multi-column layout (sidebar plus content, card grid) kept at a width where the text column has almost no room left.`,
+      recommendation: 'Stack the columns at this width (grid-template-columns: 1fr, flex-direction: column) or give the text column a sensible minimum width (for example minmax(16rem, 1fr)). Do not shrink the font or hide the overflow to make it fit.',
+      acceptance: `Wrapped body text keeps at least ${SQUEEZE_REVIEW} words per line on average and no word is split across lines at every affected viewport.`,
+    }, items.slice(0, 8).map(({ s, b, perLine }) => ({
+      url: s.url, viewport: `${s.viewport.name} (${s.viewport.width}×${s.viewport.height})`, selector: b.selector, box: b.box,
+      screenshot: s.screenshot, snapshot: `snapshots/${s.id}.json`,
+      actual: `words-per-line=${perLine.toFixed(1)}; broken-words=${b.brokenWords ?? 0}; line-width=${b.lineWidth}px; lines=${b.wordLines}; font-size=${b.fontSize}; text=${JSON.stringify(b.text)}`,
+      expected: `≥ ${SQUEEZE_REVIEW} words per line, no word split across lines`,
+    })));
+  }
+}
