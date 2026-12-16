@@ -12,7 +12,7 @@ function mode(values: string[]) {
   const counts = new Map<string, number>(); for (const v of values) counts.set(v, (counts.get(v) ?? 0) + 1);
   return [...counts].sort((a, b) => b[1] - a[1])[0];
 }
-function evidence(s: Snapshot, e: ElementData | undefined, actual: string, expected: string): Evidence {
+function evidence(s: Snapshot, e: Pick<ElementData, 'selector' | 'box'> | undefined, actual: string, expected: string): Evidence {
   return { url: s.url, viewport: `${s.viewport.name} (${s.viewport.width}×${s.viewport.height})`, selector: e?.selector ?? 'html', box: e?.box, screenshot: s.screenshot, snapshot: `snapshots/${s.id}.json`, actual, expected };
 }
 type RuleInfo = Omit<Finding, 'id' | 'evidence'>;
@@ -28,12 +28,20 @@ export function analyze(snapshots: Snapshot[], config: Config): Finding[] {
     const elements = s.elements, bySelector = new Map(elements.map(e => [e.selector, e]));
     const children = new Map<string, ElementData[]>();
     for (const e of elements) { const group = children.get(e.parent) ?? []; group.push(e); children.set(e.parent, group); }
-    if (s.documentWidth > s.viewport.width + config.alignmentTolerance) {
+    const offscreen = s.offscreen ?? [], cut = offscreen.filter(o => o.cause !== 'scroll' && o.content !== 'none').slice(0, 8);
+    // overflow-x: hidden on body alone leaves scrollWidth wide but nothing scrolls: the cut-off finding below names it.
+    const onlyClipped = cut.length > 0 && !offscreen.some(o => o.cause === 'scroll');
+    if (s.documentWidth > s.viewport.width + config.alignmentTolerance && !onlyClipped) {
       const offenders = elements.filter(e => !e.scrollContainer && !e.positioned && (e.box.x + e.box.width > s.viewport.width + config.alignmentTolerance || e.box.x < -config.alignmentTolerance));
       // Favor outer causes instead of reporting every overflowing descendant.
-      const roots = offenders.filter(e => !offenders.some(p => p.selector === e.parent)).slice(0, 8);
+      let roots: Pick<ElementData, 'selector' | 'box'>[] = offenders.filter(e => !offenders.some(p => p.selector === e.parent)).slice(0, 8);
+      // Positioned culprits (a decorative blob, a fixed-width overlay) are named instead of `html`.
+      if (!roots.length) roots = offscreen.filter(o => o.cause === 'scroll').slice(0, 8);
       add('document', { rule: 'horizontal-overflow', title: 'Content makes the page wider than the viewport', severity: 'P1', confidence: 'high', category: 'Responsive layout', explanation: 'The document has measurable horizontal overflow, which can hide content or cause sideways scrolling.', recommendation: 'Inspect the listed container widths, min-width, grid tracks and flex children. Prefer min-width: 0, max-width: 100%, wrapping and responsive tracks where appropriate. Preserve intentional local scrollers.', acceptance: 'At each affected width, document.scrollWidth <= innerWidth + 4 and all content remains reachable.' }, (roots.length ? roots : [undefined]).map(e => evidence(s, e, `document=${s.documentWidth}px, viewport=${s.viewport.width}px${e ? `; right edge=${Math.round(e.box.x + e.box.width)}px` : ''}`, 'No document-level horizontal overflow')));
     }
+    // Same id on purpose: content cut off by overflow hidden/clip (html/body included) or by the edge of a
+    // fixed bar is as broken as a sideways scroll, but document.scrollWidth no longer shows it.
+    if (cut.length) add('cut-off', { rule: 'horizontal-overflow', title: 'Content is cut off at the edge of the screen', severity: 'P1', confidence: 'high', category: 'Responsive layout', explanation: 'Text, controls or images reach past the edge of the viewport and are hidden there: an overflow hidden/clip ancestor (often overflow-x: hidden on html, body or a page wrapper) cuts them off, or they sit in a position: fixed bar wider than the screen. The page does not scroll sideways, so the content cannot be reached at all. Moving tracks (marquees, transformed carousels, off-canvas menus), overflow auto/scroll areas, aria-hidden and purely decorative boxes are not reported.', recommendation: 'Fix the listed element, not the clipping: let it wrap or shrink (flex-wrap, min-width: 0, max-width: 100%), give long code or tables their own overflow-x: auto, or collapse the bar into a menu at this width. Do not rely on overflow-x: hidden to hide the overflow.', acceptance: 'At each affected width, every listed element fits between 0 and the viewport width, or sits in an overflow auto/scroll area; no content is hidden past the edge.' }, cut.map(o => evidence(s, o, `Cut off: ${o.box.x < 0 ? `left edge=${Math.round(o.box.x)}px` : `right edge=${Math.round(o.box.x + o.box.width)}px`}, viewport=${s.viewport.width}px; ${o.cause === 'fixed' ? 'position: fixed, cut by the viewport' : `clipped by ${o.clippedBy} (overflow-x: hidden or clip)`}; content=${o.content}; text=${JSON.stringify(o.text)}`, 'Content fits the viewport or scrolls in its own overflow auto/scroll area')));
     for (const e of elements) {
       if ((e.clippedX || e.clippedY) && e.textRects.length > 0 && !e.positioned && !['input', 'textarea', 'select'].includes(e.tag)) {
         add(e.family, { rule: 'clipped-text', title: 'Text may be cut off by an overflow boundary', severity: 'P2', confidence: 'medium', category: 'Content fit', explanation: 'Text-bearing content exceeds a hidden/clip boundary without a detected ellipsis or line clamp. Verify against the screenshot before changing intentional cropping.', recommendation: 'Remove unnecessary fixed height, allow wrapping, or adjust the container padding/line-height. Retain truncation only when it is intentional and the full content is available.', acceptance: 'Full text is readable at all sampled widths and at increased text size; any intentional truncation is documented.' }, [evidence(s, e, `clipped axes: ${e.clippedX ? 'horizontal ' : ''}${e.clippedY ? 'vertical' : ''}`, 'Text fits its content boundary or has intentional, accessible truncation')]);

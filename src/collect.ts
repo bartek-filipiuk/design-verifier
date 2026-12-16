@@ -1,4 +1,4 @@
-import type { ElementData, Config, TextBlock } from './types.js';
+import type { ElementData, Config, OffscreenContent, TextBlock } from './types.js';
 
 // Runs inside the page. Keep dependencies self-contained for Playwright serialization.
 export function collectDOM(options: Pick<Config, 'maxElements' | 'ignoreSelectors'>) {
@@ -17,6 +17,56 @@ export function collectDOM(options: Pick<Config, 'maxElements' | 'ignoreSelector
   const styleCache = new WeakMap<Element, CSSStyleDeclaration>();
   const css = (el: Element) => { let s = styleCache.get(el); if (!s) { s = getComputedStyle(el); styleCache.set(el, s); } return s; };
   const props = ['display', 'position', 'overflowX', 'overflowY', 'textOverflow', 'whiteSpace', 'fontSize', 'fontFamily', 'fontWeight', 'lineHeight', 'letterSpacing', 'textAlign', 'direction', 'color', 'backgroundColor', 'borderRadius', 'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'marginTop', 'marginRight', 'marginBottom', 'marginLeft', 'gap', 'rowGap', 'columnGap', 'alignItems', 'justifyContent', 'flexDirection', 'flexWrap', 'transform', 'width', 'minWidth', 'maxWidth', 'boxSizing'];
+  // Content past the viewport edge. Only auto/scroll scrollers are legitimate local scroll areas:
+  // overflow hidden/clip (html and body included) hides the content instead of making it reachable.
+  const viewportWidth = document.documentElement.clientWidth, edge = 4;
+  const beyond = (r: { left: number; right: number }) => r.right > viewportWidth + edge || r.left < -edge;
+  const running = new Set<Element>();
+  for (const a of document.getAnimations()) { const t = (a.effect as KeyframeEffect | null)?.target; if (t && a.playState === 'running') running.add(t); }
+  // Marquees, carousel tracks and off-canvas drawers move sideways by animation or transform.
+  // A fixed or sticky bar translated only vertically (hide-on-scroll header) does not.
+  const moving = (a: Element, s: CSSStyleDeclaration) => {
+    if (running.has(a)) return true;
+    if (s.transform === 'none' && s.translate === 'none' && s.rotate === 'none' && s.scale === 'none') return false;
+    if (!['fixed', 'sticky'].includes(s.position) || s.translate !== 'none' || s.rotate !== 'none' || s.scale !== 'none') return true;
+    const m = new DOMMatrixReadOnly(s.transform);
+    return !(m.a === 1 && m.b === 0 && m.c === 0 && m.d === 1 && m.e === 0);
+  };
+  const offscreen: OffscreenContent[] = [], offscreenRoots = new Set<Element>();
+  const recordOffscreen = (el: HTMLElement, r: DOMRect) => {
+    if (offscreen.length >= 24 || el.closest('[aria-hidden=true]')) return;
+    let cause: OffscreenContent['cause'] | undefined, clippedBy: Element | undefined, positioned = false;
+    for (let a: Element | null = el; a; a = a.parentElement) {
+      const as = css(a);
+      if (moving(a, as)) return;
+      if (a !== el && a !== document.body && a !== document.documentElement && ['auto', 'scroll'].includes(as.overflowX)) return;
+      if (!cause && ['hidden', 'clip'].includes(as.overflowX)) {
+        // Clipped inside the screen (a card, an ellipsis) is clipped-text territory, not content past the edge.
+        const ab = a.getBoundingClientRect();
+        if (r.right > viewportWidth + edge ? ab.right < viewportWidth - edge : ab.left > edge) return;
+        if (a !== el) { cause = 'clipped'; clippedBy = a; }
+      }
+      if (!cause && as.position === 'fixed') cause = 'fixed';
+      if (['absolute', 'fixed'].includes(as.position)) positioned = true;
+    }
+    let content: OffscreenContent['content'] = 'none';
+    for (const node of el.childNodes) if (content === 'none' && node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) {
+      const range = document.createRange(); range.selectNodeContents(node);
+      if ([...range.getClientRects()].some(tr => tr.width > 0 && beyond(tr))) content = 'text';
+    }
+    if (content === 'none' && el.matches('a[href],button,input:not([type=hidden]),select,textarea,[role=button]')) content = 'control';
+    // An absolutely positioned or alt="" image bleeding out of a clipped hero is deliberate cropping.
+    if (content === 'none' && el.matches('img,picture,video,canvas,iframe') && !el.matches('img[alt=""],[role=presentation],[role=none]') && css(el).position !== 'absolute') content = 'image';
+    let root: Element = el;
+    for (let a = el.parentElement; a && a !== document.body && a !== document.documentElement && beyond(a.getBoundingClientRect()); a = a.parentElement) root = a;
+    const rootBox = root.getBoundingClientRect();
+    // Fully off-screen positioned content is an off-canvas drawer; in-flow content pushed off-screen is not.
+    if (positioned && (rootBox.left >= viewportWidth || rootBox.right <= 0)) return;
+    cause ??= 'scroll';
+    if ((content === 'none' && cause !== 'scroll') || offscreenRoots.has(root)) return;
+    offscreenRoots.add(root);
+    offscreen.push({ selector: selector(root), box: box(rootBox), text: (el.innerText ?? '').trim().replace(/\s+/g, ' ').slice(0, 80), cause, clippedBy: clippedBy && selector(clippedBy), content });
+  };
   const elements: ElementData[] = [];
   let visible = 0;
   const all = [...document.body.querySelectorAll('*')];
@@ -27,6 +77,7 @@ export function collectDOM(options: Pick<Config, 'maxElements' | 'ignoreSelector
     if (r.width < 1 || r.height < 1 || s.visibility === 'hidden' || s.display === 'none' || !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
     // Exclude focus-only skip links and intentionally off-canvas content.
     if (r.bottom < -10 || r.right < 0) continue;
+    if (beyond(r)) recordOffscreen(el, r);
     visible++;
     if (elements.length >= options.maxElements) continue;
     let p = el.parentElement ?? document.body;
@@ -110,7 +161,7 @@ export function collectDOM(options: Pick<Config, 'maxElements' | 'ignoreSelector
   }
   const perf = performance.getEntriesByType('resource') as PerformanceResourceTiming[];
   return {
-    elements, textBlocks, totalElements: visible, truncated: visible > options.maxElements,
+    elements, textBlocks, offscreen, totalElements: visible, truncated: visible > options.maxElements,
     documentWidth: document.documentElement.scrollWidth, documentHeight: Math.max(document.documentElement.scrollHeight, document.body.scrollHeight),
     links: [...document.querySelectorAll<HTMLAnchorElement>('a[href]')].map(a => a.href),
     resources: perf.length, transferBytes: perf.reduce((sum, r) => sum + r.transferSize, 0),

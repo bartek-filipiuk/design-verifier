@@ -41,7 +41,7 @@ Output directories must be new: an existing directory is refused to prevent mixi
 
 | Rule | Evidence / intent | Confidence |
 | --- | --- | --- |
-| `horizontal-overflow` | Document width exceeds viewport; candidate outer containers are listed | High |
+| `horizontal-overflow` | Document width exceeds viewport; candidate outer containers are listed (a positioned culprit such as a decorative blob is named instead of `html`). Also P1 when text, a control or an in-flow image reaches past the viewport edge and is hidden there: cut by an `overflow: hidden/clip` ancestor (including `overflow-x: hidden` on `html`, `body` or a page wrapper) or by the edge of a `position: fixed` bar. The outermost overflowing element is the evidence. Only `overflow: auto/scroll` areas count as local scrollers. Not reported: running animations and transformed tracks (marquees, carousels, off-canvas menus; a fixed or sticky bar moved only vertically still counts), `aria-hidden` subtrees, hidden elements, boxes without text, controls or images, absolutely positioned or `alt=""` images, and positioned content fully outside the viewport | High |
 | `clipped-text` | Text exceeds hidden/clip bounds without ellipsis or line clamp | Review |
 | `broken-image` | Completed image has zero intrinsic width; skipped with a capture warning when the request failed on the auditing machine (for example `net::ERR_INSUFFICIENT_RESOURCES`) | High |
 | `repeated-style-drift` | Dominant sibling padding, font size, radius or gap differs from a minority | Review |
