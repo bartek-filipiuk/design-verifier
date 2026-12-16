@@ -45,11 +45,24 @@ test('horizontal-overflow: content cut off past the viewport edge is reported; m
     for (const [page, selector, clip] of [['b1-hidden.html', 'body > header > nav', 'body'], ['w2-body-only-hidden.html', 'body > header > nav', 'body'],
       ['w1-wrapper-hidden.html', 'body > div > header > nav', 'body > div'], ['n02-fn-nowrap-p-clip.html', 'body > main > p:nth-of-type(1)', 'body'],
       ['n01-fn-heading-hidden.html', 'body > main > h1', 'body'], ['o18-body-anim.html', 'body > main > p', 'body'], ['b3-pre-hidden.html', 'body > main > article', 'body'],
-      ['img-body-hidden.html', 'body > main > img', 'body'], ['o10-tabs-hidden.html', 'body > main > div > a:nth-of-type(5)', 'body > main > div']] as const) {
+      ['img-body-hidden.html', 'body > main > img', 'body'], ['o10-tabs-hidden.html', 'body > main > div > a:nth-of-type(5)', 'body > main > div'],
+      // Endless animations that do not move the element (an animated body background, a pulsing ::before, a pulsing
+      // badge beside the text) and a finite entrance that runs only without reduced motion do not hide a cut-off line.
+      ['p09-fn-body-bg-anim.html', 'body > main > p', 'body'], ['p10-fn-pseudo-anim.html', 'body > main > section > p', 'body'],
+      ['p12-spinner-pulse-ok.html', 'body > main > p', 'body'], ['finite-entrance-nopref.html', 'body > main > p', 'body'],
+      // A ::before shine sweeping sideways moves the pseudo-element, not the hero; a paused animation moves nothing.
+      ['pseudo-shine.html', 'body > main > section > p', 'body'], ['paused-animation.html', 'body > main > p', 'body'],
+      // A box that clips its own nowrap text at the screen edge (no ellipsis) is not an .sr-only span.
+      ['self-clip-edge.html', 'body > main > div', 'body'],
+      // html/body hiding a whole second column is not a carousel slide waiting for its script.
+      ['p11-fn-second-column-off.html', 'body > main > div > div:nth-of-type(2)', 'body']] as const) {
       const hits = on(page);
       assert.ok(hits.length >= 1 && hits.every(h => h.cut && h.e.selector !== 'html'), `${page}: ${summary}`);
       assert.ok(hits.some(h => h.e.selector === selector && h.e.actual.includes(`clipped by ${clip} (`)), `${page}: ${summary}`);
     }
+    // A scroller wider than the screen is still cut: an overflow-x: scroll box in an auto-layout table grows to its
+    // nowrap text, so nothing scrolls inside it. The chips row beside it scrolls and is fine.
+    assert.deepEqual(on('p03-div-own-scroller.html').map(h => h.e.selector), ['body > main > table'], summary);
     // Tabs wholly past a hidden-overflow row are unreachable without JS; a whole slide past it (o16) is only waiting.
     assert.ok(on('o10-tabs-hidden.html').some(h => h.e.actual.includes('text="Łazienki"')), summary);
     // A long word or nowrap line inside a box that fits the screen: the evidence box reaches the text's real edge.
@@ -67,7 +80,11 @@ test('horizontal-overflow: content cut off past the viewport edge is reported; m
       'o03-marquee-reduced-padded-bodyhidden.html', 'w4-carousel-auto.html', 'carousel-auto-bodyhidden.html', 'carousel-transform.html', 'o15-swiper-like.html',
       'o16-keen-preinit.html', 'offcanvas.html', 'o11-dropdown-maxheight.html', 'o04-truncate-fullbleed.html', 'w5-hero-decor-clipped.html',
       'o05-fixed-bg-image.html', 'o06-hero-bleed-img-inflow.html', 'o07-hero-bleed-img-abs-wrapper.html', 'img-decorative-body.html', 'img-cover-body.html',
-      'o12-giant-deco-text.html', 'aria-hidden-track.html', 'inner-clip.html']) {
+      'o12-giant-deco-text.html', 'aria-hidden-track.html', 'inner-clip.html',
+      // Code blocks and chip rows that are their own scroller, text-indent image replacement, visually hidden
+      // (.sr-only) text at the screen edge, and an element still sliding in with a finite animation.
+      'p01-pre-own-scroller.html', 'p02-hljs-code-scroller.html', 'p14-wrapper-hidden-pre-scroller.html', 'p04-text-indent-logo.html',
+      'p05-sr-only-flush-right.html', 'p06-sr-only-padded.html', 'p08-slidein-left-finite.html']) {
       assert.deepEqual(on(page).map(h => h.e.selector), [], `${page}: ${summary}`);
     }
     const { report, config } = reports.find(r => r.report.snapshots.some(s => s.url.endsWith('/w1-wrapper-hidden.html')))!;
