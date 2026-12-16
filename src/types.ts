@@ -25,6 +25,18 @@ export interface TextBlock {
   selector: string; container: string; box: Box; cpl: number; lines: number;
   lineWidth: number; fontSize: string; text: string; collapsed: boolean;
 }
+/**
+ * Content reaching past the viewport edge outside any overflow auto/scroll scroller. Moving tracks
+ * (running animations, transforms), aria-hidden subtrees and hidden elements are not recorded.
+ */
+export interface OffscreenContent {
+  /** Outermost element of the overflowing chain; `text` samples the cut-off content inside it. */
+  selector: string; box: Box; text: string;
+  /** clipped: cut by an overflow hidden/clip ancestor (html/body included); fixed: cut by the viewport; scroll: widens the page. */
+  cause: 'clipped' | 'fixed' | 'scroll'; clippedBy?: string;
+  /** What reaches past the edge; 'none' is a decorative box (no text, control or meaningful image). */
+  content: 'text' | 'control' | 'image' | 'none';
+}
 export interface AccessibilityIssue {
   id: string; impact: string | null; help: string; helpUrl: string;
   nodes: { selector: string; summary: string; box?: Box }[];
@@ -32,7 +44,7 @@ export interface AccessibilityIssue {
 export interface Snapshot {
   id: string; url: string; requestedUrl: string; title: string; viewport: Viewport;
   status: number; durationMs: number; documentWidth: number; documentHeight: number;
-  screenshot: string; screenshotHeight: number; elements: ElementData[]; textBlocks?: TextBlock[];
+  screenshot: string; screenshotHeight: number; elements: ElementData[]; textBlocks?: TextBlock[]; offscreen?: OffscreenContent[];
   totalElements: number; truncated: boolean; links: string[]; warnings: string[];
   consoleErrors: string[]; failedRequests: string[]; axe: AccessibilityIssue[];
   axeIncomplete: number; axePasses: number; layoutShift: number;
