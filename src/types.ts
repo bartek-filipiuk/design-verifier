@@ -31,16 +31,18 @@ export interface TextBlock {
   chars?: number; wordLines?: number; wordsPerLine?: number; brokenWords?: number;
 }
 /**
- * A heading (h1–h6, role=heading) or other text set at 32px or more that wraps to at least two rendered lines
- * (markup line breaks included) with a numeric line-height. Font size and line-height come from the element
- * holding most of its text; lines are counted from word boxes.
+ * A heading (h1–h6, role=heading) or other text set at 32px or more whose main font size wraps to at least two
+ * rendered lines (markup line breaks included) that sit closer than 1.2× the font size. Lines are counted from word
+ * boxes of the main font size only (most characters × size), so eyebrows, badges and nested blocks are left out.
  */
 export interface HeadingBlock {
   selector: string; tag: string; box: Box;
-  /** Pixels, from the computed style. */
+  /** Pixels: the main font size and the computed line-height of the element holding most of that text. */
   fontSize: number; lineHeight: number; lines: number;
-  /** Rendered text per line, top to bottom: at most 8 lines of 80 characters. */
+  /** Rendered text per line with text-transform applied, top to bottom: at most 8 lines of 120 characters. */
   lineTexts: string[];
+  /** Pixels between the midlines of line i and line i + 1 (at most 7): the real line pitch. */
+  pitches: number[];
   /** The nearest lang attribute, '' when the page sets none. */
   lang: string;
 }

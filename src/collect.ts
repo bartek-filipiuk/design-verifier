@@ -237,11 +237,25 @@ export function collectDOM(options: Pick<Config, 'maxElements' | 'ignoreSelector
       chars: text.length, ...squeeze,
     });
   }
-  // Headings and display text, measured line by line: tight leading on wrapped lines lets accents above capitals
-  // (Ó, Ż, Ś) run into the line above. A text node belongs to its h1–h6/role=heading, or, when set at 32px or more,
-  // to its nearest non-inline ancestor.
+  // Headings and display text, measured line by line: when rendered lines sit closer than about 1.1× the font size,
+  // marks above letters (Ó, Ż, Ś) on a wrapped line run into the line above. A text node belongs to its
+  // h1–h6/role=heading, or, when set at 32px or more, to its nearest non-inline ancestor.
   const headings: HeadingBlock[] = [], measured = new Set<Element>();
   const headingTags = 'h1,h2,h3,h4,h5,h6,[role=heading]', inline = (el: Element) => /^(inline|contents)$/.test(css(el).display);
+  const blockOf = (el: Element) => { let b = el; while (b.parentElement && b.parentElement !== document.body && inline(b)) b = b.parentElement; return b; };
+  // Visually hidden text (.sr-only and anything inside it) wraps word by word inside its 1px box.
+  const tinyCache = new WeakMap<Element, boolean>();
+  const tiny = (el: Element | null): boolean => {
+    if (!el || el === document.body) return false;
+    const cached = tinyCache.get(el); if (cached !== undefined) return cached;
+    const r = el.getBoundingClientRect();
+    const value = (css(el).display !== 'contents' && (r.width <= 2 || r.height <= 2)) || tiny(el.parentElement);
+    tinyCache.set(el, value); return value;
+  };
+  const rangeRects = (node: Node, start: number, end: number) => {
+    const range = document.createRange(); range.setStart(node, start); range.setEnd(node, end);
+    return [...range.getClientRects()].filter(r => r.width > 0 && r.height > 0);
+  };
   const textWalker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let node = textWalker.nextNode(); node && headings.length < 200; node = textWalker.nextNode()) {
     const parent = node.parentElement;
@@ -249,56 +263,77 @@ export function collectDOM(options: Pick<Config, 'maxElements' | 'ignoreSelector
     let container: Element | null = parent.closest(headingTags);
     if (!container) {
       if (Number.parseFloat(css(parent).fontSize) < 32) continue;
-      container = parent;
-      while (container.parentElement && container.parentElement !== document.body && inline(container)) container = container.parentElement;
+      container = blockOf(parent);
     }
     if (measured.has(container)) continue;
     measured.add(container);
     if (!(container instanceof HTMLElement) || options.ignoreSelectors.some(s => container!.closest(s)) || container.closest('[aria-hidden=true]')) continue;
     if (!container.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) || clippedAway(container)) continue;
     const heading = container.matches(headingTags);
-    // Vertical writing and rotated text stack words vertically on one line.
-    let turned = false;
-    for (let a: Element | null = container; a && !turned; a = a.parentElement) {
+    // Large text inside a link or button is a control, not a heading.
+    if (!heading && container.closest('a[href],button,label,select,[role=button],[role=link]')) continue;
+    // Vertical writing and rotated text stack words vertically on one line; multi-column flow puts lines side by side.
+    let skip = false;
+    for (let a: Element | null = container; a && !skip; a = a.parentElement) {
       const as = css(a), m = as.transform === 'none' ? undefined : new DOMMatrixReadOnly(as.transform);
-      turned = as.writingMode !== 'horizontal-tb' || as.rotate !== 'none' || (!!m && (m.b !== 0 || m.c !== 0));
+      skip = as.writingMode !== 'horizontal-tb' || as.rotate !== 'none' || (!!m && (m.b !== 0 || m.c !== 0)) ||
+        (as.columnCount !== 'auto' && as.columnCount !== '1') || as.columnWidth !== 'auto';
     }
-    if (turned) continue;
-    // Watermark words set larger than a fifth of the screen outside headings and copy are display art (as in overflow).
-    if (!heading && (Number.parseFloat(css(container).fontSize) >= viewportWidth * 0.2 || container.matches('button,a,label,select,[role=button]'))) continue;
-    const words: { mid: number; text: string }[] = [], chars = new Map<Element, number>();
+    if (skip) continue;
+    // The container's own text: text in a nested heading or (outside headings) in a nested block belongs elsewhere.
+    const nodes: { t: Text; p: Element; size: number }[] = [], weight = new Map<number, number>(), chars = new Map<Element, number>();
     const inner = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
-    for (let t = inner.nextNode(); t && words.length < 400; t = inner.nextNode()) {
-      const p = t.parentElement;
-      if (!p || p.closest('svg') || !t.textContent?.trim()) continue;
-      // Visually hidden text (.sr-only) wraps word by word inside its 1px box; it is not a rendered line.
-      const pb = p.getBoundingClientRect();
-      if (pb.width <= 2 || pb.height <= 2) continue;
-      if (!heading && Number.parseFloat(css(p).fontSize) < 32) continue;
-      for (const m of t.textContent.matchAll(/\S+/g)) {
-        const range = document.createRange(); range.setStart(t, m.index); range.setEnd(t, m.index + m[0].length);
-        const r = [...range.getClientRects()].find(r => r.width > 0 && r.height > 0);
-        if (!r) continue;
-        words.push({ mid: r.top + r.height / 2, text: m[0] });
-        chars.set(p, (chars.get(p) ?? 0) + m[0].length);
+    for (let t = inner.nextNode(); t && nodes.length < 200; t = inner.nextNode()) {
+      const p = t.parentElement, length = t.textContent?.trim().length ?? 0;
+      if (!p || !length || p.closest('svg') || (heading ? p.closest(headingTags) !== container : blockOf(p) !== container) || tiny(p)) continue;
+      const size = Number.parseFloat(css(p).fontSize);
+      nodes.push({ t: t as Text, p, size });
+      weight.set(size, (weight.get(size) ?? 0) + length * size);
+      chars.set(p, (chars.get(p) ?? 0) + length);
+    }
+    // The main font size carries the most visual weight (characters × size), so a long small eyebrow does not win.
+    const fontSize = [...weight].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0;
+    if (!(fontSize > 0) || (!heading && (fontSize < 32 || fontSize >= viewportWidth * 0.2))) continue;
+    const main = nodes.filter(n => Math.abs(n.size - fontSize) < 0.5);
+    const styleEl = main.map(n => n.p).sort((a, b) => (chars.get(b) ?? 0) - (chars.get(a) ?? 0))[0]!;
+    // line-height: normal comes from the font's own metrics and is not measured. A line box is at least as tall as the
+    // line-height of the text in it, so text set at 1.2 or more cannot have tighter lines.
+    const lineHeight = Number.parseFloat(css(styleEl).lineHeight);
+    if (!(lineHeight > 0) || lineHeight >= fontSize * 1.2) continue;
+    // Rendered fragments of the main font size; a word broken across lines is split letter by letter.
+    const fragments: { mid: number; text: string }[] = [];
+    let words = 0;
+    for (const { t, p } of main) {
+      const transform = css(p).textTransform, shown = (x: string) => transform === 'uppercase' ? x.toUpperCase() : transform === 'lowercase' ? x.toLowerCase() : x;
+      for (const m of t.data.matchAll(/\S+/g)) {
+        if (++words > 400) break;
+        const rects = rangeRects(t, m.index, m.index + m[0].length);
+        if (!rects.length) continue;
+        if (!rects.some(r => Math.abs(r.top - rects[0]!.top) >= fontSize / 2)) { fragments.push({ mid: rects[0]!.top + rects[0]!.height / 2, text: shown(m[0]) }); continue; }
+        let last: { mid: number; text: string } | undefined;
+        for (let i = 0; i < m[0].length; i++) {
+          const r = rangeRects(t, m.index + i, m.index + i + 1).at(-1);
+          if (!r) continue;
+          const mid = r.top + r.height / 2;
+          if (last && Math.abs(last.mid - mid) < fontSize * 0.3) last.text += shown(m[0][i]!);
+          else { last = { mid, text: shown(m[0][i]!) }; fragments.push(last); }
+        }
       }
     }
-    const style = [...chars].sort((a, b) => b[1] - a[1])[0];
-    if (!style) continue;
-    const fontSize = Number.parseFloat(css(style[0]).fontSize), lineHeight = Number.parseFloat(css(style[0]).lineHeight);
-    // line-height: normal comes from the font's own metrics (usually about 1.2) and is not measured.
-    if (!(fontSize > 0) || !(lineHeight > 0)) continue;
     const lines: { mid: number; words: string[] }[] = [];
-    for (const w of words) {
-      const line = lines.find(l => Math.abs(l.mid - w.mid) < lineHeight / 2);
-      if (line) line.words.push(w.text); else lines.push({ mid: w.mid, words: [w.text] });
+    for (const f of fragments) {
+      const line = lines.find(l => Math.abs(l.mid - f.mid) < fontSize * 0.3);
+      if (line) line.words.push(f.text); else lines.push({ mid: f.mid, words: [f.text] });
     }
     if (lines.length < 2) continue;
     lines.sort((a, b) => a.mid - b.mid);
+    const pitches = lines.slice(1).map((l, i) => Math.round((l.mid - lines[i]!.mid) * 100) / 100);
+    if (Math.min(...pitches) >= fontSize * 1.2) continue;
     headings.push({
       selector: selector(container), tag: container.tagName.toLowerCase(), box: box(container.getBoundingClientRect()),
       fontSize: Math.round(fontSize * 100) / 100, lineHeight: Math.round(lineHeight * 100) / 100, lines: lines.length,
-      lineTexts: lines.slice(0, 8).map(l => l.words.join(' ').slice(0, 80)), lang: (container.closest('[lang]')?.getAttribute('lang') ?? '').slice(0, 35),
+      lineTexts: lines.slice(0, 8).map(l => l.words.join(' ').slice(0, 120)), pitches: pitches.slice(0, 7),
+      lang: (container.closest('[lang]')?.getAttribute('lang') ?? '').slice(0, 35),
     });
   }
   const perf = performance.getEntriesByType('resource') as PerformanceResourceTiming[];
