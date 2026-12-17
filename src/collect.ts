@@ -1,4 +1,4 @@
-import type { ElementData, Config, OffscreenContent, TextBlock } from './types.js';
+import type { ElementData, Config, HeadingBlock, OffscreenContent, TextBlock } from './types.js';
 
 // Runs inside the page. Keep dependencies self-contained for Playwright serialization.
 export function collectDOM(options: Pick<Config, 'maxElements' | 'ignoreSelectors'>) {
@@ -150,6 +150,17 @@ export function collectDOM(options: Pick<Config, 'maxElements' | 'ignoreSelector
       graphic: s.backgroundImage !== 'none' || [...el.children].some(c => { if (!(c instanceof SVGSVGElement)) return false; const b = c.getBoundingClientRect(); return b.width >= 48 && b.height >= 48; }),
     });
   }
+  // A collapsed panel (width or height 0 with overflow hidden/clip) clips the element away entirely.
+  const clippedAway = (el: Element) => {
+    const elBox = el.getBoundingClientRect();
+    for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+      const as = css(a);
+      if (!clips(as.overflowX) && !clips(as.overflowY)) continue;
+      const ab = a.getBoundingClientRect();
+      if (Math.min(elBox.right, ab.right) - Math.max(elBox.left, ab.left) < 1 || Math.min(elBox.bottom, ab.bottom) - Math.max(elBox.top, ab.top) < 1) return true;
+    }
+    return false;
+  };
   // Line length: a separate bounded pass, so text in closed <details> (skipped above) is measured
   // without leaking hidden boxes into the geometry rules.
   const textBlocks: TextBlock[] = [];
@@ -185,15 +196,7 @@ export function collectDOM(options: Pick<Config, 'maxElements' | 'ignoreSelector
     let squeeze: Pick<TextBlock, 'wordLines' | 'wordsPerLine' | 'brokenWords'> = {};
     // Line breaks by markup (addresses, opening hours) and preformatted text are not a squeezed column, and a block
     // that a collapsed panel (width: 0, overflow: hidden) clips away entirely is not on screen.
-    const elBox = el.getBoundingClientRect();
-    let clippedAway = false;
-    for (let a = el.parentElement; a && a !== document.body && !closed; a = a.parentElement) {
-      const as = css(a);
-      if (!clips(as.overflowX) && !clips(as.overflowY)) continue;
-      const ab = a.getBoundingClientRect();
-      if (Math.min(elBox.right, ab.right) - Math.max(elBox.left, ab.left) < 1 || Math.min(elBox.bottom, ab.bottom) - Math.max(elBox.top, ab.top) < 1) { clippedAway = true; break; }
-    }
-    if (clippedAway) continue;
+    if (!closed && clippedAway(el)) continue;
     if (lines.length >= 4 && text.length >= 60 && text.split(' ').length / lines.length < 2.5 && !el.querySelector('br') && !css(el).whiteSpace.startsWith('pre')) {
       const wordLines: { mid: number; words: number }[] = [];
       let brokenWords = 0, checked = 0;
@@ -234,9 +237,73 @@ export function collectDOM(options: Pick<Config, 'maxElements' | 'ignoreSelector
       chars: text.length, ...squeeze,
     });
   }
+  // Headings and display text, measured line by line: tight leading on wrapped lines lets accents above capitals
+  // (Ó, Ż, Ś) run into the line above. A text node belongs to its h1–h6/role=heading, or, when set at 32px or more,
+  // to its nearest non-inline ancestor.
+  const headings: HeadingBlock[] = [], measured = new Set<Element>();
+  const headingTags = 'h1,h2,h3,h4,h5,h6,[role=heading]', inline = (el: Element) => /^(inline|contents)$/.test(css(el).display);
+  const textWalker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = textWalker.nextNode(); node && headings.length < 200; node = textWalker.nextNode()) {
+    const parent = node.parentElement;
+    if (!parent || !node.textContent?.trim() || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|TEXTAREA|OPTION)$/.test(parent.tagName) || parent.closest('svg')) continue;
+    let container: Element | null = parent.closest(headingTags);
+    if (!container) {
+      if (Number.parseFloat(css(parent).fontSize) < 32) continue;
+      container = parent;
+      while (container.parentElement && container.parentElement !== document.body && inline(container)) container = container.parentElement;
+    }
+    if (measured.has(container)) continue;
+    measured.add(container);
+    if (!(container instanceof HTMLElement) || options.ignoreSelectors.some(s => container!.closest(s)) || container.closest('[aria-hidden=true]')) continue;
+    if (!container.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) || clippedAway(container)) continue;
+    const heading = container.matches(headingTags);
+    // Vertical writing and rotated text stack words vertically on one line.
+    let turned = false;
+    for (let a: Element | null = container; a && !turned; a = a.parentElement) {
+      const as = css(a), m = as.transform === 'none' ? undefined : new DOMMatrixReadOnly(as.transform);
+      turned = as.writingMode !== 'horizontal-tb' || as.rotate !== 'none' || (!!m && (m.b !== 0 || m.c !== 0));
+    }
+    if (turned) continue;
+    // Watermark words set larger than a fifth of the screen outside headings and copy are display art (as in overflow).
+    if (!heading && (Number.parseFloat(css(container).fontSize) >= viewportWidth * 0.2 || container.matches('button,a,label,select,[role=button]'))) continue;
+    const words: { mid: number; text: string }[] = [], chars = new Map<Element, number>();
+    const inner = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+    for (let t = inner.nextNode(); t && words.length < 400; t = inner.nextNode()) {
+      const p = t.parentElement;
+      if (!p || p.closest('svg') || !t.textContent?.trim()) continue;
+      // Visually hidden text (.sr-only) wraps word by word inside its 1px box; it is not a rendered line.
+      const pb = p.getBoundingClientRect();
+      if (pb.width <= 2 || pb.height <= 2) continue;
+      if (!heading && Number.parseFloat(css(p).fontSize) < 32) continue;
+      for (const m of t.textContent.matchAll(/\S+/g)) {
+        const range = document.createRange(); range.setStart(t, m.index); range.setEnd(t, m.index + m[0].length);
+        const r = [...range.getClientRects()].find(r => r.width > 0 && r.height > 0);
+        if (!r) continue;
+        words.push({ mid: r.top + r.height / 2, text: m[0] });
+        chars.set(p, (chars.get(p) ?? 0) + m[0].length);
+      }
+    }
+    const style = [...chars].sort((a, b) => b[1] - a[1])[0];
+    if (!style) continue;
+    const fontSize = Number.parseFloat(css(style[0]).fontSize), lineHeight = Number.parseFloat(css(style[0]).lineHeight);
+    // line-height: normal comes from the font's own metrics (usually about 1.2) and is not measured.
+    if (!(fontSize > 0) || !(lineHeight > 0)) continue;
+    const lines: { mid: number; words: string[] }[] = [];
+    for (const w of words) {
+      const line = lines.find(l => Math.abs(l.mid - w.mid) < lineHeight / 2);
+      if (line) line.words.push(w.text); else lines.push({ mid: w.mid, words: [w.text] });
+    }
+    if (lines.length < 2) continue;
+    lines.sort((a, b) => a.mid - b.mid);
+    headings.push({
+      selector: selector(container), tag: container.tagName.toLowerCase(), box: box(container.getBoundingClientRect()),
+      fontSize: Math.round(fontSize * 100) / 100, lineHeight: Math.round(lineHeight * 100) / 100, lines: lines.length,
+      lineTexts: lines.slice(0, 8).map(l => l.words.join(' ').slice(0, 80)), lang: (container.closest('[lang]')?.getAttribute('lang') ?? '').slice(0, 35),
+    });
+  }
   const perf = performance.getEntriesByType('resource') as PerformanceResourceTiming[];
   return {
-    elements, textBlocks, offscreen, viewportScrollsX: !clips(rootOverflow), totalElements: visible, truncated: visible > options.maxElements,
+    elements, textBlocks, headings, offscreen, viewportScrollsX: !clips(rootOverflow), totalElements: visible, truncated: visible > options.maxElements,
     documentWidth: document.documentElement.scrollWidth, documentHeight: Math.max(document.documentElement.scrollHeight, document.body.scrollHeight),
     links: [...document.querySelectorAll<HTMLAnchorElement>('a[href]')].map(a => a.href),
     resources: perf.length, transferBytes: perf.reduce((sum, r) => sum + r.transferSize, 0),
