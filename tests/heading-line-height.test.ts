@@ -33,8 +33,9 @@ test('heading-line-height: wrapped Polish headings under 1.1 are P2, English one
     const summary = JSON.stringify(fs.map(f => [f.severity, f.evidence.map(e => `${e.url.split('/').pop()} ${e.viewport.split(' ')[0]} ${e.selector} ${e.actual}`)]), null, 1);
     const on = (page: string, selector?: string) => fs.filter(f => f.evidence.some(e => e.url.endsWith(page) && (!selector || e.selector === selector)));
 
-    // Polish page: the h1 broken by <br> at every width, an h2 that wraps only on the phone, and display text in a div.
-    assert.equal(on('/pl-tight').length, 3, summary);
+    // Polish page: the h1 broken by <br> at every width, an h2 that wraps only on the phone, display text in a div,
+    // and an 18px card title that stays a P3 review.
+    assert.equal(on('/pl-tight').length, 4, summary);
     const h1 = on('/pl-tight', 'body > main > h1')[0]!;
     assert.ok(h1.severity === 'P2' && h1.evidence.length === 2, summary);
     assert.match(h1.evidence[0]!.actual, /^line-height 0\.94 \(45\.12px \/ 48px\), 2 lines; accents: page language pl/);
@@ -43,6 +44,8 @@ test('heading-line-height: wrapped Polish headings under 1.1 are P2, English one
     const wrap = on('/pl-tight', '#wrap')[0]!;
     assert.ok(wrap.severity === 'P2' && wrap.evidence.every(e => e.viewport.startsWith('mobile')), summary);
     assert.ok(on('/pl-tight', 'body > main > div')[0]?.severity === 'P2', summary);
+    const card = on('/pl-tight', 'body > main > article > h3')[0]!;
+    assert.ok(card.severity === 'P3' && /accents: page language pl/.test(card.evidence[0]!.actual) && /review: under 24px/.test(card.evidence[0]!.expected), summary);
 
     // The same page at line-height 1.14, single-line headings (a .sr-only span inside does not count as a line), and
     // look-alikes: line-height normal, SVG text, hidden, aria-hidden, closed <details>, a collapsed panel, vertical
@@ -75,6 +78,9 @@ test('heading-line-height thresholds: two or more lines under 1.1; P2 for accent
   assert.equal(severity({ lineHeight: 52.3 }), 'P3');
   for (const lang of ['pl', 'pl-PL', 'cs', 'sk', 'hu', 'de-AT']) assert.equal(severity({ lang }), 'P2', lang);
   assert.equal(severity({ lang: 'plx' }), 'P3');
+  // Small titles (cards) stay a review even with accents; 24px and up is P2.
+  assert.equal(severity({ lang: 'pl', fontSize: 23.9, lineHeight: 22 }), 'P3');
+  assert.equal(severity({ lang: 'pl', fontSize: 24, lineHeight: 24 }), 'P2');
   assert.equal(severity({ lineTexts: ['ŻÓŁW', 'w ogrodzie'] }), 'P2', 'accented capital');
   assert.equal(severity({ lineTexts: ['Ogród', 'w lesie'] }), 'P3', 'a lower-case accent on the first line stays clear of the line above');
   assert.equal(severity({ lineTexts: ['Garden', 'my café'] }), 'P2', 'a lower-case accent on a wrapped line');

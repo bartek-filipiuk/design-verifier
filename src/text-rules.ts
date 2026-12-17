@@ -72,6 +72,8 @@ export function analyzeSqueezedText(snapshots: Snapshot[], _config: Config, emit
 
 /** Wrapped headings need line-height of at least 1.1 (1.14–1.2 recommended) to keep accents clear of the line above. */
 export const HEADING_LEADING = 1.1;
+/** Below this computed font size a wrapped heading (a card title) stays a P3 review even with accents. */
+export const HEADING_P2_MIN_SIZE = 24;
 /** Languages that put accents above capitals (Ó, Ž, Ö, Ő). */
 const ACCENTED_LANGS = /^(pl|cs|sk|hu|de)(-|$)/i;
 // Combining marks drawn above the letter (canonical class 230) after NFD: Ó is O + U+0301, Ż is Z + U+0307.
@@ -90,30 +92,30 @@ export function accentRisk(h: Pick<HeadingBlock, 'lang' | 'lineTexts'>) {
 /**
  * Headings (h1–h6, role=heading) and other text set at 32px or more that wrap to two or more lines with
  * line-height under 1.1. P2 when accents are likely (page language pl/cs/sk/hu/de, an accented capital, or an accented
- * lower-case letter on a wrapped line), P3 otherwise. Grouped per page and selector across viewports.
+ * lower-case letter on a wrapped line) and the text is at least 24px, P3 otherwise. Grouped per page and selector across viewports.
  */
 export function analyzeHeadingLineHeight(snapshots: Snapshot[], _config: Config, emit: Emit) {
-  const groups = new Map<string, { s: Snapshot; h: HeadingBlock; ratio: number; risk?: string }[]>();
+  const groups = new Map<string, { s: Snapshot; h: HeadingBlock; ratio: number; risk?: string; p2: boolean }[]>();
   for (const s of snapshots) for (const h of s.headings ?? []) {
     // Compared at two decimals, the precision the evidence shows.
     const ratio = Math.round(h.lineHeight / h.fontSize * 100) / 100;
     if (h.lines < 2 || !(ratio < HEADING_LEADING)) continue;
     const key = `${s.requestedUrl}:${h.selector}`;
-    const group = groups.get(key) ?? []; group.push({ s, h, ratio, risk: accentRisk(h) }); groups.set(key, group);
+    const group = groups.get(key) ?? []; const risk = accentRisk(h);
+    group.push({ s, h, ratio, risk, p2: !!risk && h.fontSize >= HEADING_P2_MIN_SIZE }); groups.set(key, group);
   }
   for (const [key, items] of groups) {
-    items.sort((x, y) => Number(!!y.risk) - Number(!!x.risk) || x.ratio - y.ratio);
-    const risky = !!items[0]!.risk;
+    items.sort((x, y) => Number(y.p2) - Number(x.p2) || Number(!!y.risk) - Number(!!x.risk) || x.ratio - y.ratio);
     emit(key, {
-      rule: 'heading-line-height', title: 'A wrapped heading is set too tight for its accents', severity: risky ? 'P2' : 'P3', confidence: 'medium', category: 'Readability',
-      explanation: `This heading wraps to two or more lines with line-height under ${HEADING_LEADING}. At that leading, accents above capitals and tall letters (Ó, Ż, Ś, Ć, Ń, Ź in Polish; Č, Ř, Ö, Ő elsewhere) touch or overlap the descenders of the line above, and the first line's accents can be cut off by a clipping container. It is P2 when accents are likely: the page language is Polish, Czech, Slovak, Hungarian or German, a capital carries an accent, or an accented letter sits on a wrapped line. Otherwise it is a P3 review: tight display type without accents can be deliberate. Single-line headings and line-height: normal are not reported.`,
+      rule: 'heading-line-height', title: 'A wrapped heading is set too tight for its accents', severity: items[0]!.p2 ? 'P2' : 'P3', confidence: 'medium', category: 'Readability',
+      explanation: `This heading wraps to two or more lines with line-height under ${HEADING_LEADING}. At that leading, accents above capitals and tall letters (Ó, Ż, Ś, Ć, Ń, Ź in Polish; Č, Ř, Ö, Ő elsewhere) touch or overlap the descenders of the line above, and the first line's accents can be cut off by a clipping container. It is P2 when accents are likely: the page language is Polish, Czech, Slovak, Hungarian or German, a capital carries an accent, or an accented letter sits on a wrapped line, and the text is at least ${HEADING_P2_MIN_SIZE}px. Otherwise it is a P3 review: tight display type without accents can be deliberate, and small titles (cards) lose less to tight leading. Single-line headings and line-height: normal are not reported.`,
       recommendation: 'Raise line-height on the heading to 1.14–1.2 (unitless, for example line-height: 1.15) at the widths where it wraps. Do not fix it with negative margins, overflow: hidden or a smaller font; check the accented capitals in the screenshot after the change.',
       acceptance: `Every heading that wraps to two or more lines has line-height of at least ${HEADING_LEADING} (1.14 or more recommended), and no accent touches the line above at the affected viewports.`,
-    }, items.slice(0, 8).map(({ s, h, ratio, risk }) => ({
+    }, items.slice(0, 8).map(({ s, h, ratio, risk, p2 }) => ({
       url: s.url, viewport: `${s.viewport.name} (${s.viewport.width}×${s.viewport.height})`, selector: h.selector, box: h.box,
       screenshot: s.screenshot, snapshot: `snapshots/${s.id}.json`,
       actual: `line-height ${ratio.toFixed(2)} (${h.lineHeight}px / ${h.fontSize}px), ${h.lines} lines; accents: ${risk ?? 'none detected'}; text=${JSON.stringify(h.lineTexts.join(' / ').slice(0, 120))}`,
-      expected: risk ? `≥ ${HEADING_LEADING} for wrapped headings with diacritics (1.14–1.2 recommended)` : `≥ ${HEADING_LEADING} for wrapped headings (review: no diacritics detected)`,
+      expected: p2 ? `≥ ${HEADING_LEADING} for wrapped headings with diacritics (1.14–1.2 recommended)` : `≥ ${HEADING_LEADING} for wrapped headings (review: ${risk ? `under ${HEADING_P2_MIN_SIZE}px` : 'no diacritics detected'})`,
     })));
   }
 }
