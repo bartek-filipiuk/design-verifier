@@ -46,7 +46,8 @@ test('heading-line-height: tight wrapped headings are P2 only with marks above l
     const wrap = on('/pl-tight', '#wrap')[0]!;
     assert.ok(wrap.severity === 'P3' && wrap.evidence.every(e => e.viewport.startsWith('mobile')), summary);
     assert.equal(wrap.title, 'A wrapped heading has very tight line spacing');
-    assert.doesNotMatch(wrap.explanation, /touch or overlap/);
+    assert.doesNotMatch(wrap.explanation, /can touch/);
+    assert.match(h1.explanation, /can touch the descenders/);
     assert.match(wrap.evidence[0]!.expected, /review: no diacritics on wrapped lines/);
     assert.equal(severityOf('/pl-tight', 'body > main > div'), 'P2', summary);
     const card = on('/pl-tight', 'body > main > article > h3')[0]!;
@@ -64,13 +65,16 @@ test('heading-line-height: tight wrapped headings are P2 only with marks above l
 
     // Edge cases. Lines are measured from their real distance: a strut from the parent's line-height, flex gaps, a
     // block eyebrow, a nested block between two large words and multi-column flow do not make tight lines.
-    for (const id of ['C-eyebrow', 'D-strut', 'E-flexcol', 'F-sronly', 'K-split', 'L-stat', 'M-link', 'N-cols', 'O-sup']) assert.equal(severityOf('/edge', `#${id}`), 'none', `${id}: ${summary}`);
+    // A word shifted by position: relative or a pre-reveal transform does not shrink the line box, and a visually
+    // hidden heading is not on screen.
+    for (const id of ['C-eyebrow', 'D-strut', 'E-flexcol', 'F-sronly', 'K-split', 'L-stat', 'M-link', 'N-cols', 'O-sup', 'W-offset', 'X-reveal', 'Z-hidden-heading']) assert.equal(severityOf('/edge', `#${id}`), 'none', `${id}: ${summary}`);
     // Tight, but no Latin mark above a letter on a wrapped line: no accents, accents on line 1 only (also as capitals or
     // through text-transform), Cyrillic.
     for (const id of ['A-noaccent', 'B-firstline', 'G-upper', 'H-capfirst', 'J-ru', 'R-acc', 'T-tw']) assert.equal(severityOf('/edge', `#${id}`), 'P3', `${id}: ${summary}`);
     // Marks above on a wrapped line: lower case (café), capitals, percentage line-height, display: contents, letters
-    // in separate inline blocks, a block eyebrow above a wrapped title, and a long word broken mid-word.
-    for (const id of ['I-cafe', 'P-pct', 'S-contents', 'Q-split', 'V-eyebrow-wrap', 'U-hyphen']) assert.equal(severityOf('/edge', `#${id}`), 'P2', `${id}: ${summary}`);
+    // in separate inline blocks, a block eyebrow above a wrapped title, a long word broken mid-word, and a heading
+    // positioned inside a zero-height wrapper.
+    for (const id of ['I-cafe', 'P-pct', 'S-contents', 'Q-split', 'V-eyebrow-wrap', 'U-hyphen', 'Y-abs']) assert.equal(severityOf('/edge', `#${id}`), 'P2', `${id}: ${summary}`);
     assert.match(on('/edge', '#G-upper')[0]!.evidence[0]!.actual, /text="ÓSEMKA ŻÓŁWI \/ W LESIE"/, 'evidence text follows text-transform');
 
     const snapshot = report.snapshots.find(s => s.url.endsWith('/pl-tight') && s.viewport.name === 'mobile')!;
@@ -92,7 +96,10 @@ test('heading-line-height thresholds: a line pitch under 1.1× the font size; P2
   assert.equal(severity({ pitches: [52.8] }), 'none', 'exactly 1.1 passes');
   assert.equal(severity({ pitches: [52.7] }), 'none', '1.098 shows as 1.10 and passes');
   assert.equal(severity({ pitches: [52.3] }), 'P3');
-  assert.equal(severity({ lineHeight: 40, pitches: [72] }), 'none', 'the measured pitch decides, not the computed line-height');
+  assert.equal(severity({ lineHeight: 40, pitches: [72] }), 'none', 'a parent strut or gap spaces the lines apart');
+  assert.equal(severity({ lineHeight: 55.2, pitches: [16], lineTexts: ['w ogrodzie', 'Żółw'] }), 'none', 'a shifted word cannot make a line box shorter than its line-height');
+  // Mixed font metrics can put the measured pitch a little below the line-height; the line-height is used then.
+  assert.match(findings(snapshot('mobile', [heading({ lineHeight: 50, pitches: [49], lineTexts: ['Garden', 'café'] })]))[0]!.evidence[0]!.actual, /^line-height 1\.04 \(50px \/ 48px\)/);
   // Language alone is not enough: accents must sit on a wrapped line.
   for (const lang of ['pl', 'pl-PL', 'cs', 'de-AT']) assert.equal(severity({ lang }), 'P3', lang);
   assert.equal(severity({ lang: 'pl', lineTexts: ['Ogród', 'w lesie'] }), 'P3', 'accent on line 1 only');
@@ -106,9 +113,13 @@ test('heading-line-height thresholds: a line pitch under 1.1× the font size; P2
   // Only tight pairs count: an accent on line 3 below a loose pair is not a P2, below a tight pair it is.
   assert.equal(severity({ lines: 3, lineTexts: ['Garden', 'for you', 'café'], pitches: [47, 60] }), 'P3');
   assert.equal(severity({ lines: 3, lineTexts: ['Garden', 'for you', 'café'], pitches: [60, 47] }), 'P2');
+  // The evidence names the tightest pair with an accent on its lower line, not the first one.
+  const pairs = findings(snapshot('mobile', [heading({ lines: 4, lineHeight: 40, lineTexts: ['Garden', 'café one', 'plain', 'café two'], pitches: [52, 47, 46] })]))[0]!;
+  assert.equal(pairs.severity, 'P2');
+  assert.match(pairs.evidence[0]!.actual, /^line-height 0\.96 \(46px \/ 48px\), 4 lines; between lines 3–4;/);
   // Small titles (cards) stay a review even with accents; 24px and up is P2.
-  assert.equal(severity({ fontSize: 23.9, pitches: [22], lineTexts: ['Garden', 'café'] }), 'P3');
-  assert.equal(severity({ fontSize: 24, pitches: [24], lineTexts: ['Garden', 'café'] }), 'P2');
+  assert.equal(severity({ fontSize: 23.9, lineHeight: 22, pitches: [22], lineTexts: ['Garden', 'café'] }), 'P3');
+  assert.equal(severity({ fontSize: 24, lineHeight: 24, pitches: [24], lineTexts: ['Garden', 'café'] }), 'P2');
   // One finding per page and selector across viewports, worst severity first.
   const grouped = findings(snapshot('desktop', [heading({ pitches: [45] })]), snapshot('mobile', [heading({ lineTexts: ['Ósemka', 'w żółtym'] })]));
   assert.equal(grouped.length, 1);

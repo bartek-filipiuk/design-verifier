@@ -243,13 +243,14 @@ export function collectDOM(options: Pick<Config, 'maxElements' | 'ignoreSelector
   const headings: HeadingBlock[] = [], measured = new Set<Element>();
   const headingTags = 'h1,h2,h3,h4,h5,h6,[role=heading]', inline = (el: Element) => /^(inline|contents)$/.test(css(el).display);
   const blockOf = (el: Element) => { let b = el; while (b.parentElement && b.parentElement !== document.body && inline(b)) b = b.parentElement; return b; };
-  // Visually hidden text (.sr-only and anything inside it) wraps word by word inside its 1px box.
+  // Visually hidden text (.sr-only and anything inside it, the heading itself included) wraps word by word inside its
+  // 1px box. Checked up to the heading's own box only: a heading positioned inside a zero-height wrapper is visible.
   const tinyCache = new WeakMap<Element, boolean>();
-  const tiny = (el: Element | null): boolean => {
+  const tiny = (el: Element | null, stop: Element): boolean => {
     if (!el || el === document.body) return false;
     const cached = tinyCache.get(el); if (cached !== undefined) return cached;
     const r = el.getBoundingClientRect();
-    const value = (css(el).display !== 'contents' && (r.width <= 2 || r.height <= 2)) || tiny(el.parentElement);
+    const value = (css(el).display !== 'contents' && (r.width <= 2 || r.height <= 2)) || (el !== stop && tiny(el.parentElement, stop));
     tinyCache.set(el, value); return value;
   };
   const rangeRects = (node: Node, start: number, end: number) => {
@@ -285,7 +286,7 @@ export function collectDOM(options: Pick<Config, 'maxElements' | 'ignoreSelector
     const inner = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
     for (let t = inner.nextNode(); t && nodes.length < 200; t = inner.nextNode()) {
       const p = t.parentElement, length = t.textContent?.trim().length ?? 0;
-      if (!p || !length || p.closest('svg') || (heading ? p.closest(headingTags) !== container : blockOf(p) !== container) || tiny(p)) continue;
+      if (!p || !length || p.closest('svg') || (heading ? p.closest(headingTags) !== container : blockOf(p) !== container) || tiny(p, container)) continue;
       const size = Number.parseFloat(css(p).fontSize);
       nodes.push({ t: t as Text, p, size });
       weight.set(size, (weight.get(size) ?? 0) + length * size);

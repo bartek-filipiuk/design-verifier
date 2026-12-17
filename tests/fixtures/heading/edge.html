@@ -49,4 +49,12 @@ h1,h2,h3{margin:0 0 40px}
 <h2 id="V-eyebrow-wrap" style="font-size:40px;line-height:1"><span style="display:block;font-size:14px;line-height:1.4;margin-bottom:16px;text-transform:uppercase">Krok drugi</span>Projekt ogrodu<br>w Śremie i okolicach</h2>
 <!-- U: one long word broken across lines; the accent sits in the part on line 2 -->
 <h2 id="U-hyphen" style="font-size:40px;line-height:1;max-width:210px;overflow-wrap:anywhere">Najnowocześniejsze</h2>
+<!-- W: a single line with one word shifted down by position: relative (the line box keeps its height) -->
+<h2 id="W-offset" style="font-size:48px;line-height:1.15"><span style="position:relative;top:16px">Żółw</span> w ogrodzie</h2>
+<!-- X: inline-block words moved down before a reveal animation -->
+<h2 id="X-reveal" style="font-size:48px;line-height:1.15"><span style="display:inline-block;transform:translateY(40px)">Żółte</span> <span style="display:inline-block;transform:translateY(40px)">łąki</span> <span style="display:inline-block">nad wodą</span></h2>
+<!-- Y: a tight heading positioned inside a zero-height wrapper is still measured -->
+<div style="position:relative;height:0"><h2 id="Y-abs" style="position:absolute;top:0;left:0;margin:0;font-size:48px;line-height:1;width:420px">Ogród<br>w Śremie</h2></div><div style="height:140px"></div>
+<!-- Z: a visually hidden heading -->
+<h2 id="Z-hidden-heading" class="sr-only" style="font-size:40px;line-height:1">Ukryty nagłówek dla czytników ekranu</h2>
 </main></html>
