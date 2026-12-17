@@ -22,7 +22,7 @@ Give it a URL. It opens representative pages with Playwright, measures their lay
 | Why does the content feel uneven? | Padding, content insets, repeated gaps and outlier component styles |
 | Do form controls line up? | Stacked field widths, same-row control heights and centered label positions |
 | Does the layout hold up on mobile? | Horizontal overflow, content cut off past the screen edge, columns squeezed until words stack, clipped or overlapping text, broken loaded images and target comfort |
-| Is the text comfortable to read? | Characters per line in wrapped prose, including answers inside closed native `<details>` accordions |
+| Is the text comfortable to read? | Characters per line in wrapped prose, including answers inside closed native `<details>` accordions, and wrapped headings set so tight that accents (Ó, Ż, Ś) hit the line above |
 | Are shared components consistent between pages? | Shared navigation styles, plus an inventory of observed typography, colors and spacing |
 
 Section-heading alignment also looks **inside** nested containers: equal full-width sections can still put their text on different rails. It reports the actual text-start coordinates and the shared reference edge.

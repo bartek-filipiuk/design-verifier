@@ -73,6 +73,7 @@ Poprawny widok w innej szerokości jest opisany jako **Matching reference** i ma
 - Wysokości kontrolek w jednym rzędzie oraz szerokości pól formularza.
 - Położenie etykiet w przyciskach i paskach narzędzi.
 - Overflow, w tym treść ucięta za krawędzią ekranu (np. gdy `body` ma `overflow-x: hidden`), kolumny tak wąskie, że słowa układają się w słupek (`squeezed-text`), ucięty lub nakładający się tekst i niedziałające załadowane obrazki.
+- Za ciasna interlinia nagłówków łamanych na kilka linii (`heading-line-height`): poniżej 1,1 kreski nad „Ó, Ż, Ś” wchodzą w linię wyżej. Zalecane 1,14–1,2.
 - Spójność wspólnej nawigacji między podstronami.
 - Wybrane reguły dostępności axe-core oraz osobna heurystyka wygodnego rozmiaru celów dotykowych.
 
