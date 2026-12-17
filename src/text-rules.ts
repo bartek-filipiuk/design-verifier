@@ -90,9 +90,15 @@ export function analyzeHeadingLineHeight(snapshots: Snapshot[], _config: Config,
   type Pair = { line: number; pitch: number; ratio: number; accent: boolean };
   const groups = new Map<string, { s: Snapshot; h: HeadingBlock; pair: Pair; p2: boolean }[]>();
   for (const s of snapshots) for (const h of s.headings ?? []) {
+    // A line box is at least as tall as the line-height of its text, so a smaller measured pitch is a shifted word
+    // (position: relative, a transform before a reveal animation) or mixed font metrics, not tight leading.
     // Compared at two decimals, the precision the evidence shows.
-    const tight: Pair[] = (h.pitches ?? []).map((pitch, i) => ({ line: i + 2, pitch, ratio: Math.round(pitch / h.fontSize * 100) / 100, accent: hasMarkAbove(h.lineTexts[i + 1] ?? '') }))
-      .filter(p => p.ratio < HEADING_LEADING).sort((a, b) => Number(b.accent) - Number(a.accent) || a.ratio - b.ratio);
+    const tight: Pair[] = (h.pitches ?? []).map((measured, i) => {
+      const pitch = Math.max(measured, h.lineHeight);
+      return { line: i + 2, pitch, ratio: Math.round(pitch / h.fontSize * 100) / 100, accent: hasMarkAbove(h.lineTexts[i + 1] ?? '') };
+    }).filter(p => p.ratio < HEADING_LEADING)
+      // The evidence names the tightest pair with an accent on its lower line, else the tightest pair.
+      .sort((a, b) => Number(b.accent) - Number(a.accent) || a.pitch - b.pitch);
     const pair = tight[0];
     if (!pair) continue;
     const key = `${s.requestedUrl}:${h.selector}`;
@@ -105,7 +111,7 @@ export function analyzeHeadingLineHeight(snapshots: Snapshot[], _config: Config,
       rule: 'heading-line-height', category: 'Readability', confidence: 'medium', severity: p2 ? 'P2' : 'P3',
       title: p2 ? 'A wrapped heading is set too tight for its accents' : 'A wrapped heading has very tight line spacing',
       explanation: p2
-        ? `Lines of this heading sit closer than ${HEADING_LEADING}× the font size, and a wrapped line has letters with marks above (Ó, Ż, Ś, Ć, É, Č, Ö). At that spacing the marks touch or overlap the descenders of the line above. The spacing is measured between the midlines of rendered lines of the main font size, so gaps, flex columns and line-height on wrapper elements are taken into account.`
+        ? `Lines of this heading sit closer than ${HEADING_LEADING}× the font size, and a wrapped line has letters with marks above (Ó, Ż, Ś, Ć, É, Č, Ö). At that spacing the marks can touch the descenders of the line above, depending on the font. The spacing is measured between the midlines of rendered lines of the main font size, so gaps, flex columns and line-height on wrapper elements are taken into account.`
         : `Lines of this heading sit closer than ${HEADING_LEADING}× the font size. No letter with a mark above sits on a wrapped line${items[0]!.pair.accent ? ` (or the text is under ${HEADING_P2_MIN_SIZE}px)` : ''}, so nothing collides at the moment, but an edited or translated heading with Ó, Ż or É on a later line would. Tight display type can be deliberate; review it.`,
       recommendation: 'Raise line-height on the heading to 1.14–1.2 (unitless, for example line-height: 1.15) at the widths where it wraps. Do not fix it with negative margins, overflow: hidden or a smaller font; check the wrapped lines in the screenshot after the change.',
       acceptance: `Rendered lines of every wrapped heading sit at least ${HEADING_LEADING}× the font size apart (1.14 or more recommended) at the affected viewports.`,
