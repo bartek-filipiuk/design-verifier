@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="pl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Look-alikes that are not tight headings</title>
+<style>body{margin:0;font-family:serif;overflow-x:hidden}main{padding:24px;position:relative}
+.tight{font-size:44px;line-height:.9;margin:0 0 24px}
+#normal{font-size:44px;line-height:normal}
+#collapsed{height:0;overflow:hidden}
+#watermark{font:28vw/.8 serif;text-transform:uppercase;opacity:.06;position:absolute;top:0;left:0;white-space:normal}
+p.small{font:16px/.9 serif;max-width:200px}
+button{font:40px/.9 serif;max-width:220px}</style>
+<main>
+<h2 id="normal">Ogród, w którym<br>chce się być</h2>
+<svg width="400" height="200" viewBox="0 0 400 200"><text x="0" y="40" font-size="44" style="line-height:.8">Żółta łąka</text><text x="0" y="70" font-size="44">Ósma rano</text></svg>
+<h2 class="tight" style="display:none">Ukryty<br>nagłówek</h2>
+<h2 class="tight" aria-hidden="true">Ozdobny<br>nagłówek</h2>
+<details><summary>Pytanie</summary><h3 class="tight">Zamknięta<br>odpowiedź</h3></details>
+<div id="collapsed"><h2 class="tight">Zwinięty<br>panel</h2></div>
+<div id="watermark">Ogrody Śląska</div>
+<p class="small">Mały tekst akapitu z ciasną interlinią, który zawija się na kilka linii.</p>
+<h2 class="tight" style="writing-mode:vertical-rl">Pionowy napis</h2>
+<div style="transform:rotate(-90deg);width:600px"><h2 class="tight" style="white-space:nowrap">Obrócony nagłówek</h2></div>
+<button>Zamów wycenę ogrodu</button>
+</main>
+</html>

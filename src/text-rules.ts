@@ -1,4 +1,4 @@
-import type { Config, Evidence, Finding, Snapshot, TextBlock } from './types.js';
+import type { Config, Evidence, Finding, HeadingBlock, Snapshot, TextBlock } from './types.js';
 
 type Emit = (key: string, finding: Omit<Finding, 'id' | 'evidence'>, evidence: Evidence[]) => void;
 /** Comfortable body measure tops out around 75 characters; past 90 the eye loses the next line. */
@@ -66,6 +66,54 @@ export function analyzeSqueezedText(snapshots: Snapshot[], _config: Config, emit
       screenshot: s.screenshot, snapshot: `snapshots/${s.id}.json`,
       actual: `words-per-line=${perLine.toFixed(1)}; broken-words=${b.brokenWords ?? 0}; column-width=${Math.round(width)}px (${em.toFixed(1)}em); line-width=${b.lineWidth}px; lines=${b.wordLines}; font-size=${b.fontSize}; text=${JSON.stringify(b.text)}`,
       expected: `≥ ${SQUEEZE_REVIEW} words per line or a column of at least ${SQUEEZE_NARROW_EM} em, no word split across lines`,
+    })));
+  }
+}
+
+/** Wrapped headings need line-height of at least 1.1 (1.14–1.2 recommended) to keep accents clear of the line above. */
+export const HEADING_LEADING = 1.1;
+/** Languages that put accents above capitals (Ó, Ž, Ö, Ő). */
+const ACCENTED_LANGS = /^(pl|cs|sk|hu|de)(-|$)/i;
+// Combining marks drawn above the letter (canonical class 230) after NFD: Ó is O + U+0301, Ż is Z + U+0307.
+const ABOVE = '\\u0300-\\u0315\\u031A\\u031B\\u033D-\\u0344\\u0346\\u034A-\\u034C\\u0350-\\u0352\\u0357\\u035B\\u0363-\\u036F';
+const CAPITAL_ACCENT = new RegExp(`\\p{Lu}[${ABOVE}]`, 'u'), SMALL_ACCENT = new RegExp(`\\p{Ll}[${ABOVE}]`, 'u');
+
+/** Why a tight wrapped heading is likely to collide: the page language, a capital with an accent, or an accent on a later line. */
+export function accentRisk(h: Pick<HeadingBlock, 'lang' | 'lineTexts'>) {
+  if (ACCENTED_LANGS.test(h.lang)) return `page language ${h.lang}`;
+  const text = h.lineTexts.map(l => l.normalize('NFD'));
+  if (text.some(l => CAPITAL_ACCENT.test(l))) return 'accented capital';
+  if (text.slice(1).some(l => SMALL_ACCENT.test(l))) return 'accent on a wrapped line';
+  return undefined;
+}
+
+/**
+ * Headings (h1–h6, role=heading) and other text set at 32px or more that wrap to two or more lines with
+ * line-height under 1.1. P2 when accents are likely (page language pl/cs/sk/hu/de, an accented capital, or an accented
+ * lower-case letter on a wrapped line), P3 otherwise. Grouped per page and selector across viewports.
+ */
+export function analyzeHeadingLineHeight(snapshots: Snapshot[], _config: Config, emit: Emit) {
+  const groups = new Map<string, { s: Snapshot; h: HeadingBlock; ratio: number; risk?: string }[]>();
+  for (const s of snapshots) for (const h of s.headings ?? []) {
+    // Compared at two decimals, the precision the evidence shows.
+    const ratio = Math.round(h.lineHeight / h.fontSize * 100) / 100;
+    if (h.lines < 2 || !(ratio < HEADING_LEADING)) continue;
+    const key = `${s.requestedUrl}:${h.selector}`;
+    const group = groups.get(key) ?? []; group.push({ s, h, ratio, risk: accentRisk(h) }); groups.set(key, group);
+  }
+  for (const [key, items] of groups) {
+    items.sort((x, y) => Number(!!y.risk) - Number(!!x.risk) || x.ratio - y.ratio);
+    const risky = !!items[0]!.risk;
+    emit(key, {
+      rule: 'heading-line-height', title: 'A wrapped heading is set too tight for its accents', severity: risky ? 'P2' : 'P3', confidence: 'medium', category: 'Readability',
+      explanation: `This heading wraps to two or more lines with line-height under ${HEADING_LEADING}. At that leading, accents above capitals and tall letters (Ó, Ż, Ś, Ć, Ń, Ź in Polish; Č, Ř, Ö, Ő elsewhere) touch or overlap the descenders of the line above, and the first line's accents can be cut off by a clipping container. It is P2 when accents are likely: the page language is Polish, Czech, Slovak, Hungarian or German, a capital carries an accent, or an accented letter sits on a wrapped line. Otherwise it is a P3 review: tight display type without accents can be deliberate. Single-line headings and line-height: normal are not reported.`,
+      recommendation: 'Raise line-height on the heading to 1.14–1.2 (unitless, for example line-height: 1.15) at the widths where it wraps. Do not fix it with negative margins, overflow: hidden or a smaller font; check the accented capitals in the screenshot after the change.',
+      acceptance: `Every heading that wraps to two or more lines has line-height of at least ${HEADING_LEADING} (1.14 or more recommended), and no accent touches the line above at the affected viewports.`,
+    }, items.slice(0, 8).map(({ s, h, ratio, risk }) => ({
+      url: s.url, viewport: `${s.viewport.name} (${s.viewport.width}×${s.viewport.height})`, selector: h.selector, box: h.box,
+      screenshot: s.screenshot, snapshot: `snapshots/${s.id}.json`,
+      actual: `line-height ${ratio.toFixed(2)} (${h.lineHeight}px / ${h.fontSize}px), ${h.lines} lines; accents: ${risk ?? 'none detected'}; text=${JSON.stringify(h.lineTexts.join(' / ').slice(0, 120))}`,
+      expected: risk ? `≥ ${HEADING_LEADING} for wrapped headings with diacritics (1.14–1.2 recommended)` : `≥ ${HEADING_LEADING} for wrapped headings (review: no diacritics detected)`,
     })));
   }
 }

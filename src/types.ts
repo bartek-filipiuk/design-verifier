@@ -31,6 +31,20 @@ export interface TextBlock {
   chars?: number; wordLines?: number; wordsPerLine?: number; brokenWords?: number;
 }
 /**
+ * A heading (h1–h6, role=heading) or other text set at 32px or more that wraps to at least two rendered lines
+ * (markup line breaks included) with a numeric line-height. Font size and line-height come from the element
+ * holding most of its text; lines are counted from word boxes.
+ */
+export interface HeadingBlock {
+  selector: string; tag: string; box: Box;
+  /** Pixels, from the computed style. */
+  fontSize: number; lineHeight: number; lines: number;
+  /** Rendered text per line, top to bottom: at most 8 lines of 80 characters. */
+  lineTexts: string[];
+  /** The nearest lang attribute, '' when the page sets none. */
+  lang: string;
+}
+/**
  * Content reaching past the viewport edge outside any overflow auto/scroll scroller. Moving tracks
  * (running animations, transforms), aria-hidden subtrees and hidden elements are not recorded.
  */
@@ -49,7 +63,7 @@ export interface AccessibilityIssue {
 export interface Snapshot {
   id: string; url: string; requestedUrl: string; title: string; viewport: Viewport;
   status: number; durationMs: number; documentWidth: number; documentHeight: number;
-  screenshot: string; screenshotHeight: number; elements: ElementData[]; textBlocks?: TextBlock[]; offscreen?: OffscreenContent[];
+  screenshot: string; screenshotHeight: number; elements: ElementData[]; textBlocks?: TextBlock[]; headings?: HeadingBlock[]; offscreen?: OffscreenContent[];
   /** False when overflow-x hidden/clip on html or body stops the page from scrolling sideways. */
   viewportScrollsX?: boolean;
   totalElements: number; truncated: boolean; links: string[]; warnings: string[];
